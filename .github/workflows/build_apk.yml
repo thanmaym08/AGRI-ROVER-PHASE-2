@@ -37,7 +37,7 @@ jobs:
         run: |
           mkdir -p apk_output
           echo "Scanning filesystem for built APKs..."
-          find . /tmp "${RUNNER_TEMP:-/tmp}" -type f -name "*debug.apk" -o -name "*.apk" 2>/dev/null | while read -r apk; do
+          find . /tmp "${RUNNER_TEMP:-/tmp}" -type f \( -name "*debug.apk" -o -name "*.apk" \) 2>/dev/null | while read -r apk; do
             echo "-> Found built APK at: $apk"
             cp "$apk" apk_output/AgriRover-Phase2-debug.apk
             break

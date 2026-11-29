@@ -189,13 +189,14 @@ Agri Rover is an autonomous cyber-physical robotic platform developed as a Maste
 
 ### ADR-017: Cloud CI/CD Pipeline for Android APK Generation & Release Packaging
 - **Date:** 2026-11-29
-- **Status:** Implemented in `.github/workflows/build_apk.yml`
+- **Status:** Implemented & Verified
 - **Context:** Deploying native Android apps to physical smartphones without requiring a full local Android Studio or Android SDK installation on the user's primary development PC.
 - **Decisions & Implementation:**
   1. **Automated GitHub Actions Runner:** Configured a GitHub Actions workflow triggered on push to `main` (and manual dispatch) using Ubuntu runners with Temurin JDK 17.
   2. **Unix LF Normalization:** Stripped Windows `\r\n` line endings from `Prototype/android_apk/gradlew` in the pipeline and local git index to avoid `/usr/bin/env: 'bash\r'` failures on Linux runners.
   3. **Universal APK Harvesting:** Configured automated recursive filesystem scanning across standard and temporary directories (`find . /tmp`) to collect compiled `.apk` packages regardless of build directory override settings.
   4. **Multi-Channel Distribution:** Configured both workflow artifact archiving (`actions/upload-artifact@v4`) and GitHub Release publishing (`softprops/action-gh-release@v2` under tag `v2.0.0-apk`) to enable direct 1-tap browser downloads onto Android smartphones.
+  5. **ViewBinding ID Conflict Resolution:** Diagnosed and resolved duplicate `android:id` tags (`btn_bench_test_left`, `btn_bench_test_right`, `btn_bench_test_both`, `btn_bench_prime_pump`) in `activity_main.xml` that triggered `dataBindingGenBaseClassesDebug` failure. Pruned the redundant block from the Settings view, leaving a single canonical diagnostics suite.
 
 ---
 
