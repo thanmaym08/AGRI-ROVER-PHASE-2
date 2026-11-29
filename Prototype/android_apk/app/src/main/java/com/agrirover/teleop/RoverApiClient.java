@@ -333,6 +333,35 @@ public class RoverApiClient {
         });
     }
 
+    public void setServoAngle(int angle, ApiCallback callback) {
+        String url = config.getControlBaseUrl() + "/servo?angle=" + angle;
+        Request request = new Request.Builder().url(url).build();
+
+        httpClient.newCall(request).enqueue(new Callback() {
+            @Override
+            public void onFailure(@NonNull Call call, @NonNull IOException e) {
+                if (callback != null) {
+                    mainHandler.post(() -> callback.onError(e.getMessage()));
+                }
+            }
+
+            @Override
+            public void onResponse(@NonNull Call call, @NonNull Response response) throws IOException {
+                final String body = response.body() != null ? response.body().string() : "";
+                if (callback != null) {
+                    mainHandler.post(() -> {
+                        if (response.isSuccessful()) {
+                            callback.onSuccess(body);
+                        } else {
+                            callback.onError("HTTP " + response.code());
+                        }
+                    });
+                }
+                response.close();
+            }
+        });
+    }
+
     public void ping(PingCallback callback) {
         // Probe the firmware's root page instead of sending a zero-PWM drive command.
         // A "ping" must never interrupt an active joystick command.

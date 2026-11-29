@@ -198,6 +198,17 @@ Agri Rover is an autonomous cyber-physical robotic platform developed as a Maste
   4. **Multi-Channel Distribution:** Configured both workflow artifact archiving (`actions/upload-artifact@v4`) and GitHub Release publishing (`softprops/action-gh-release@v2` under tag `v2.0.0-apk`) to enable direct 1-tap browser downloads onto Android smartphones.
   5. **ViewBinding ID Conflict Resolution:** Diagnosed and resolved duplicate `android:id` tags (`btn_bench_test_left`, `btn_bench_test_right`, `btn_bench_test_both`, `btn_bench_prime_pump`) in `activity_main.xml` that triggered `dataBindingGenBaseClassesDebug` failure. Pruned the redundant block from the Settings view, leaving a single canonical diagnostics suite.
 
+### ADR-018: MG996R Servo PWM Timer Disambiguation & Manual Angle Calibration
+- **Date:** 2026-11-29
+- **Status:** Implemented & Verified in Firmware and Android App
+- **Context:** The physical MG996R servo was completely unresponsive, and manual mechanical positioning was unavailable to calibrate the soil moisture sensor's ground penetration depth.
+- **Root Cause & Architectural Resolution:**
+  1. **Timer/Channel Collision on GPIO 4:** In `AgriRover_ESP32CAM.ino`, GPIO 4 was assigned to both `PIN_SERVO` (Channel 5, 50 Hz) and `PIN_FLASH` (Channel 4, 1000/5000 Hz). Calling `pwm_write(PIN_FLASH, ...)` during boot detached the 50 Hz servo timer and bound GPIO 4 to high-frequency flash modulation with 0 duty, freezing the servo motor.
+  2. **Dedicated Servo PWM Allocation:** Set `PIN_FLASH -1` on AI-Thinker ESP32-CAM models, guaranteeing GPIO 4 is exclusively modulated by LEDC Channel 5 at 50 Hz (0.5ms–2.5ms pulse width).
+  3. **Manual Angle Control API (`GET /servo?angle=<0-180>`):** Added dedicated REST handler with live digital moisture feedback (`sensor_raw`, `dry`), enabling fine-tuning of carriage depth to accommodate chassis height variations.
+  4. **Multi-Platform Cockpit Integration:** Integrated manual servo angle sliders and quick presets (`Stow 10°`, `Mid 90°`, `Ground 140°`) across both the onboard Web Cockpit (`INDEX_HTML`) and the native Android app (`RoverApiClient.java` & `MainActivity.java`).
+  5. **Direct 12V Pump Electrical Isolation Guardrails:** Documented strict active-LOW relay polarity alignment and LM2596 5V rail separation for relay coil and high-current servo loads (>1.5A stall) to prevent brownouts.
+
 ---
 
 ## 3. Hardware Pinout & Electrical Quick-Reference

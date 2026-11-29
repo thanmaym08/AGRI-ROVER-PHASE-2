@@ -102,6 +102,10 @@ public class MainActivity extends AppCompatActivity implements
     // Intelligence Section Views
     private TextView tvIntelMoistureLarge, tvIntelStatusBadge;
     private Button btnIntelTriggerProbe;
+    private TextView tvServoAngleVal;
+    private SeekBar sbServoAngle;
+    private Button btnServoStow, btnServoMid, btnServoGround;
+    private int currentServoAngle = 10;
 
     // Settings Section Views
     private SeekBar sbSettingsProbeThreshold, sbSettingsTurnSens, sbSettingsTrim;
@@ -332,6 +336,13 @@ public class MainActivity extends AppCompatActivity implements
         btnBenchTestRight = findViewById(R.id.btn_bench_test_right);
         btnBenchTestBoth = findViewById(R.id.btn_bench_test_both);
         btnBenchPrimePump = findViewById(R.id.btn_bench_prime_pump);
+
+        // Manual Servo Angle Views
+        tvServoAngleVal = findViewById(R.id.tv_servo_angle_val);
+        sbServoAngle = findViewById(R.id.sb_servo_angle);
+        btnServoStow = findViewById(R.id.btn_servo_stow);
+        btnServoMid = findViewById(R.id.btn_servo_mid);
+        btnServoGround = findViewById(R.id.btn_servo_ground);
     }
 
     @SuppressLint("ClickableViewAccessibility")
@@ -428,8 +439,52 @@ public class MainActivity extends AppCompatActivity implements
         // Intelligence Tab Actions
         btnIntelTriggerProbe.setOnClickListener(v -> triggerSoilProbe());
 
+        if (btnServoStow != null) btnServoStow.setOnClickListener(v -> setServoAngleManual(10));
+        if (btnServoMid != null) btnServoMid.setOnClickListener(v -> setServoAngleManual(90));
+        if (btnServoGround != null) btnServoGround.setOnClickListener(v -> setServoAngleManual(140));
+
+        if (sbServoAngle != null) {
+            sbServoAngle.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+                @Override
+                public void onProgressChanged(SeekBar seekBar, int progress, boolean fromUser) {
+                    if (tvServoAngleVal != null) {
+                        String tag = progress <= 15 ? "Stow" : (progress >= 135 ? "Ground" : "Mid");
+                        tvServoAngleVal.setText(String.format(Locale.US, "%d° (%s)", progress, tag));
+                    }
+                }
+
+                @Override public void onStartTrackingTouch(SeekBar seekBar) {}
+
+                @Override
+                public void onStopTrackingTouch(SeekBar seekBar) {
+                    setServoAngleManual(seekBar.getProgress());
+                }
+            });
+        }
+
         // Settings Tab Listeners
         setupSettingsTabListeners();
+    }
+
+    private void setServoAngleManual(int angle) {
+        currentServoAngle = Math.max(0, Math.min(180, angle));
+        vibrate(30);
+        if (sbServoAngle != null) sbServoAngle.setProgress(currentServoAngle);
+        if (tvServoAngleVal != null) {
+            String tag = currentServoAngle <= 15 ? "Stow" : (currentServoAngle >= 135 ? "Ground" : "Mid");
+            tvServoAngleVal.setText(String.format(Locale.US, "%d° (%s)", currentServoAngle, tag));
+        }
+        apiClient.setServoAngle(currentServoAngle, new RoverApiClient.ApiCallback() {
+            @Override
+            public void onSuccess(String responseText) {
+                Toast.makeText(MainActivity.this, "🦾 Servo set to " + currentServoAngle + "°", Toast.LENGTH_SHORT).show();
+            }
+
+            @Override
+            public void onError(String errorMessage) {
+                Toast.makeText(MainActivity.this, "Servo Error: " + errorMessage, Toast.LENGTH_SHORT).show();
+            }
+        });
     }
 
     private void switchNavigationTab(int tabIndex) {

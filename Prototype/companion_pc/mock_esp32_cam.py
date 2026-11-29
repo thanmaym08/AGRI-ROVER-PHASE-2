@@ -146,6 +146,12 @@ class ControlHandler(http.server.BaseHTTPRequestHandler):
             print(f"[FLASH] LED Brightness: {val}")
             self.wfile.write(b'{"status":"ok"}')
 
+        elif parsed.path == '/servo':
+            angle = int(params.get('angle', [10])[0])
+            rover_state['servo_angle'] = angle
+            print(f"[SERVO] Set Angle: {angle}° (Sensor: Contacted Ground)")
+            self.wfile.write(f'{{"status":"ok","angle":{angle},"sensor_raw":0,"dry":false}}'.encode())
+
         elif parsed.path == '/status':
             self.wfile.write(b'{"battery":12.4,"rssi":-52,"status":"MOCK_ONLINE"}')
 

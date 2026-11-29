@@ -70,9 +70,9 @@
 #define PIN_RELAY 2       // Relay IN -- Direct 12V Pump Trigger (Active-HIGH/LOW configurable)
 
 // 3. IN-SITU SOIL MOISTURE PROBE MECHANISM (MG996R Servo + Capacitive Sensor)
-#define PIN_SERVO 4       // MG996R 50Hz PWM (Header Pin 4; moves probe 10° stowed to 160° ground)
+#define PIN_SERVO 4       // MG996R 50Hz PWM (Header Pin 4; moves probe 0° to 180°)
 #define PIN_MOISTURE_IN 3 // Soil Moisture Sensor Digital DO / Analog input (Header Pin 3 / U0RXD)
-#define PIN_FLASH 4       // High-power SMD LED
+#define PIN_FLASH -1      // Flash LED disabled so GPIO 4 is 100% dedicated to MG996R Servo PWM (prevents timer conflict)
 
 #elif defined(CAMERA_MODEL_ESP32S3_CAM)
 #define PWDN_GPIO_NUM -1
@@ -225,11 +225,14 @@ void process_spray_watchdog() {
 }
 
 // ======================== MG996R SERVO PWM CONTROL ========================
+int current_servo_angle = 10;
+
 void set_servo_angle(int angle) {
   angle = constrain(angle, 0, 180);
+  current_servo_angle = angle;
   // 50Hz = 20ms period. 14-bit resolution = 16383 full scale (819.15 ticks/ms)
-  // 0.6ms (0°) -> ~492 ticks; 2.4ms (180°) -> ~1966 ticks
-  int duty = map(angle, 0, 180, 492, 1966);
+  // Standard hobby servo (MG996R): 0.5ms (0°) to 2.5ms (180°) -> ~410 to ~2048 ticks
+  int duty = map(angle, 0, 180, 410, 2048);
   pwm_write(PIN_SERVO, LEDC_CH_SERVO, duty);
 }
 
@@ -561,6 +564,22 @@ static const char PROGMEM INDEX_HTML[] = R"rawliteral(
                  style="width:100%; height:12px; accent-color:#2ecc71; cursor:pointer; margin:1px 0;"
                  oninput="onMoistureThreshChange(this.value)">
           <div style="font-size:7px; color:#7f8c8d; text-align:center;">Sprinkle if soil &lt; limit</div>
+        </div>
+
+        <!-- Manual Servo Angle Control Card -->
+        <div style="background:#0e141c; border:1px solid #e67e22; border-radius:5px; padding:3px 5px; margin-top:3px;">
+          <div style="display:flex; justify-content:space-between; font-size:8px; font-weight:800; color:#e67e22;">
+            <span>🦾 SERVO ANGLE</span>
+            <span id="servo-angle-display">10° (Stow)</span>
+          </div>
+          <input type="range" id="slider-servo-angle" min="0" max="180" value="10" step="5"
+                 style="width:100%; height:12px; accent-color:#e67e22; cursor:pointer; margin:1px 0;"
+                 oninput="onServoAngleChange(this.value)">
+          <div style="display:flex; gap:2px; margin-top:2px;">
+            <button style="flex:1; background:#182230; border:1px solid #334; color:#fff; font-size:7px; padding:2px 0; border-radius:3px; cursor:pointer;" onclick="setManualServo(10)">Stow 10°</button>
+            <button style="flex:1; background:#182230; border:1px solid #334; color:#fff; font-size:7px; padding:2px 0; border-radius:3px; cursor:pointer;" onclick="setManualServo(90)">90°</button>
+            <button style="flex:1; background:#d35400; border:1px solid #e67e22; color:#fff; font-size:7px; padding:2px 0; border-radius:3px; cursor:pointer;" onclick="setManualServo(140)">Ground 140°</button>
+          </div>
         </div>
 
         <div class="pill-group duration-pills">
@@ -1024,6 +1043,25 @@ static const char PROGMEM INDEX_HTML[] = R"rawliteral(
         })
         .catch(e => clearInterval(pollTimer));
     }, 500);
+  }
+
+  function onServoAngleChange(val) {
+    const lbl = document.getElementById('servo-angle-display');
+    if (lbl) lbl.textContent = val + '°';
+    fetch('/servo?angle=' + val)
+      .then(r => r.json())
+      .then(d => {
+        sprayAlert.textContent = `🦾 SERVO: ${d.angle}° | SENSOR: ${d.dry ? 'DRY (0)' : 'MOIST (1)'}`;
+        sprayAlert.style.display = 'block';
+        setTimeout(() => { sprayAlert.style.display = 'none'; }, 2000);
+      })
+      .catch(() => {});
+  }
+
+  function setManualServo(val) {
+    const sl = document.getElementById('slider-servo-angle');
+    if (sl) sl.value = val;
+    onServoAngleChange(val);
   }
 
   function triggerSpray() {
@@ -1582,9 +1620,39 @@ static esp_err_t flash_handler(httpd_req_t *req) {
     }
   }
 
-  pwm_write(PIN_FLASH, LEDC_CH_FLASH, val);
+  if (PIN_FLASH >= 0) {
+    pwm_write(PIN_FLASH, LEDC_CH_FLASH, val);
+  }
   httpd_resp_set_type(req, "application/json");
   return httpd_resp_send(req, "{\"status\":\"ok\"}", strlen("{\"status\":\"ok\"}"));
+}
+
+static esp_err_t servo_handler(httpd_req_t *req) {
+  char buf[64];
+  int target_angle = -1;
+  if (httpd_req_get_url_query_str(req, buf, sizeof(buf)) == ESP_OK) {
+    char param[16];
+    if (httpd_query_key_value(buf, "angle", param, sizeof(param)) == ESP_OK) {
+      if (strcmp(param, "down") == 0) target_angle = 140;
+      else if (strcmp(param, "up") == 0) target_angle = 10;
+      else target_angle = atoi(param);
+    }
+  }
+
+  if (target_angle >= 0) {
+    target_angle = constrain(target_angle, 0, 180);
+    set_servo_angle(target_angle);
+    Serial.printf("[SERVO] Manual Angle Set -> %d deg\n", target_angle);
+  }
+
+  int raw_sensor = digitalRead(PIN_MOISTURE_IN);
+  char res_json[128];
+  snprintf(res_json, sizeof(res_json),
+           "{\"status\":\"ok\",\"angle\":%d,\"sensor_raw\":%d,\"dry\":%s}",
+           current_servo_angle, raw_sensor, (raw_sensor == HIGH ? "true" : "false"));
+
+  httpd_resp_set_type(req, "application/json");
+  return httpd_resp_send(req, res_json, strlen(res_json));
 }
 
 static esp_err_t probe_handler(httpd_req_t *req) {
@@ -1642,6 +1710,7 @@ void startCameraServer() {
   httpd_uri_t flash_uri = { .uri = "/flash", .method = HTTP_GET, .handler = flash_handler, .user_ctx = NULL };
   httpd_uri_t probe_uri = { .uri = "/probe", .method = HTTP_GET, .handler = probe_handler, .user_ctx = NULL };
   httpd_uri_t probe_status_uri = { .uri = "/probe_status", .method = HTTP_GET, .handler = probe_status_handler, .user_ctx = NULL };
+  httpd_uri_t servo_uri = { .uri = "/servo", .method = HTTP_GET, .handler = servo_handler, .user_ctx = NULL };
 
   // Note: /stream is deliberately NOT registered on Port 80 to prevent thread starvation!
   if (httpd_start(&camera_httpd, &config) == ESP_OK) {
@@ -1653,6 +1722,7 @@ void startCameraServer() {
     httpd_register_uri_handler(camera_httpd, &probe_uri);
     httpd_register_uri_handler(camera_httpd, &probe_status_uri);
     httpd_register_uri_handler(camera_httpd, &probe_thresh_uri);
+    httpd_register_uri_handler(camera_httpd, &servo_uri);
   }
 
   // -------------------------------------------------------------------
@@ -1737,22 +1807,24 @@ void setup() {
   ledcAttach(PIN_MOTOR_L_B, PWM_FREQ, PWM_RES);
   ledcAttach(PIN_MOTOR_R_A, PWM_FREQ, PWM_RES);
   ledcAttach(PIN_MOTOR_R_B, PWM_FREQ, PWM_RES);
-  ledcAttach(PIN_FLASH, 1000, PWM_RES);
+  if (PIN_FLASH >= 0) ledcAttach(PIN_FLASH, 1000, PWM_RES);
 #else
   ledcSetup(LEDC_CH_L_A, PWM_FREQ, PWM_RES);
   ledcSetup(LEDC_CH_L_B, PWM_FREQ, PWM_RES);
   ledcSetup(LEDC_CH_R_A, PWM_FREQ, PWM_RES);
   ledcSetup(LEDC_CH_R_B, PWM_FREQ, PWM_RES);
-  ledcSetup(LEDC_CH_FLASH, 1000, PWM_RES);
+  if (PIN_FLASH >= 0) {
+    ledcSetup(LEDC_CH_FLASH, 1000, PWM_RES);
+    ledcAttachPin(PIN_FLASH, LEDC_CH_FLASH);
+  }
 
   ledcAttachPin(PIN_MOTOR_L_A, LEDC_CH_L_A);
   ledcAttachPin(PIN_MOTOR_L_B, LEDC_CH_L_B);
   ledcAttachPin(PIN_MOTOR_R_A, LEDC_CH_R_A);
   ledcAttachPin(PIN_MOTOR_R_B, LEDC_CH_R_B);
-  ledcAttachPin(PIN_FLASH, LEDC_CH_FLASH);
 #endif
 
-  // Setup MG996R Servo & Soil Moisture Sensor Pins
+  // Setup MG996R Servo & Soil Moisture Sensor Pins (GPIO 4 dedicated to 50Hz Servo PWM)
   pinMode(PIN_MOISTURE_IN, INPUT_PULLUP);
 #if CORE_V3
   ledcAttach(PIN_SERVO, SERVO_PWM_FREQ, SERVO_PWM_RES);
@@ -1763,7 +1835,7 @@ void setup() {
   set_servo_angle(10); // Initialize in safe stowed/transport position
 
   stop_motors();
-  pwm_write(PIN_FLASH, LEDC_CH_FLASH, 0);
+  if (PIN_FLASH >= 0) pwm_write(PIN_FLASH, LEDC_CH_FLASH, 0);
   Serial.println("[OK] Motor PWM (Pins 14, 15, 13, 12), Direct 12V Relay & Servo Configured.");
 
   // Setup Wi-Fi SoftAP (Pure AP mode + Zero Modem Sleep + Max TX Power)

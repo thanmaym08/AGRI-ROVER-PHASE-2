@@ -175,6 +175,14 @@ class FirmwareHttpHandler(BaseHTTPRequestHandler):
             self.end_headers()
             self.wfile.write(f'{{"status":"threshold_updated","val":{val}}}'.encode())
 
+        elif parsed.path == '/servo':
+            angle = int(params.get('angle', [10])[0])
+            rover.servo_angle = angle
+            self.send_response(200)
+            self.send_header('Content-Type', 'application/json')
+            self.end_headers()
+            self.wfile.write(f'{{"status":"ok","angle":{angle},"sensor_raw":0,"dry":false}}'.encode())
+
         else:
             self.send_response(404)
             self.end_headers()
@@ -308,6 +316,18 @@ def run_integration_tests():
     urllib.request.urlopen(f"{base_url}/drive?left=0&right=0")
     assert rover.left_pwm == 0 and rover.right_pwm == 0
     print("  -> PASS: Pulsed Left motor bench test (180 PWM -> clamp to 0) completed.")
+    passed += 1
+
+    # 12. Manual Servo Angle Calibration & Soil Reach
+    total += 1
+    print("\n[TEST 12] Testing /servo?angle=140 (RoverApiClient.setServoAngle)...")
+    req_servo = urllib.request.urlopen(f"{base_url}/servo?angle=140")
+    assert req_servo.status == 200
+    res_servo = json.loads(req_servo.read().decode())
+    assert res_servo['status'] == 'ok'
+    assert res_servo['angle'] == 140
+    assert rover.servo_angle == 140
+    print(f"  -> PASS: Manual servo angle verified ({rover.servo_angle}° - Ground Reach).")
     passed += 1
 
     print("\n" + "=" * 75)

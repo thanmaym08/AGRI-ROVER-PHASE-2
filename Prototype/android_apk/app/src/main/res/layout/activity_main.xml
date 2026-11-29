@@ -1337,6 +1337,92 @@
                         android:text="DEPLOY SUBSOIL PROBE"
                         android:textColor="#FFFFFF"
                         android:textSize="12sp" />
+
+                    <!-- Manual Servo Angle Calibration Block -->
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="14dp"
+                        android:background="@drawable/bg_card_translucent"
+                        android:orientation="vertical"
+                        android:padding="12dp">
+
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:orientation="horizontal">
+
+                            <TextView
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_weight="1"
+                                android:fontFamily="sans-serif-medium"
+                                android:text="🦾 Manual Servo Angle (Ground Reach)"
+                                android:textColor="@color/accent_coral"
+                                android:textSize="12sp" />
+
+                            <TextView
+                                android:id="@+id/tv_servo_angle_val"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:fontFamily="sans-serif-medium"
+                                android:text="10° (Stow)"
+                                android:textColor="@color/accent_coral"
+                                android:textSize="12sp" />
+                        </LinearLayout>
+
+                        <SeekBar
+                            android:id="@+id/sb_servo_angle"
+                            android:layout_width="match_parent"
+                            android:layout_height="32dp"
+                            android:layout_marginTop="6dp"
+                            android:max="180"
+                            android:progress="10"
+                            android:progressTint="@color/accent_coral"
+                            android:thumbTint="@color/accent_coral" />
+
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="36dp"
+                            android:layout_marginTop="6dp"
+                            android:orientation="horizontal">
+
+                            <Button
+                                android:id="@+id/btn_servo_stow"
+                                android:layout_width="0dp"
+                                android:layout_height="match_parent"
+                                android:layout_marginEnd="4dp"
+                                android:layout_weight="1"
+                                android:background="@drawable/bg_button_tactical"
+                                android:fontFamily="sans-serif-medium"
+                                android:text="Stow 10°"
+                                android:textColor="@color/text_body"
+                                android:textSize="11sp" />
+
+                            <Button
+                                android:id="@+id/btn_servo_mid"
+                                android:layout_width="0dp"
+                                android:layout_height="match_parent"
+                                android:layout_marginEnd="4dp"
+                                android:layout_weight="1"
+                                android:background="@drawable/bg_button_tactical"
+                                android:fontFamily="sans-serif-medium"
+                                android:text="90° Mid"
+                                android:textColor="@color/text_body"
+                                android:textSize="11sp" />
+
+                            <Button
+                                android:id="@+id/btn_servo_ground"
+                                android:layout_width="0dp"
+                                android:layout_height="match_parent"
+                                android:layout_weight="1.2"
+                                android:background="@drawable/bg_button_coral_gradient"
+                                android:fontFamily="sans-serif-medium"
+                                android:text="Ground 140°"
+                                android:textColor="#FFFFFF"
+                                android:textSize="11sp" />
+                        </LinearLayout>
+                    </LinearLayout>
                 </LinearLayout>
 
                 <!-- Hardware & Microcontroller Diagnostics Card -->
