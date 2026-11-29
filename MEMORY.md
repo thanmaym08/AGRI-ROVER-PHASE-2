@@ -187,6 +187,16 @@ Agri Rover is an autonomous cyber-physical robotic platform developed as a Maste
   3. **Stream Rotation & Horizontal Mirror Flip:** Fixed missing `ivCameraStream.setRotation(streamRotationDeg)` in `MainActivity.java` and added `config.isMirrorStream()` with `setScaleX(-1f)` support for upside-down/mirrored camera mounting.
   4. **Hardware Bench Diagnostics Suite:** Added dedicated pre-flight test buttons for Left Wheels (180 PWM, 1.2s), Right Wheels (180 PWM, 1.2s), and All 4 Wheels directly within the app, verified by 11/11 automated tests in `test_rover_app_integration.py`.
 
+### ADR-017: Cloud CI/CD Pipeline for Android APK Generation & Release Packaging
+- **Date:** 2026-11-29
+- **Status:** Implemented in `.github/workflows/build_apk.yml`
+- **Context:** Deploying native Android apps to physical smartphones without requiring a full local Android Studio or Android SDK installation on the user's primary development PC.
+- **Decisions & Implementation:**
+  1. **Automated GitHub Actions Runner:** Configured a GitHub Actions workflow triggered on push to `main` (and manual dispatch) using Ubuntu runners with Temurin JDK 17.
+  2. **Unix LF Normalization:** Stripped Windows `\r\n` line endings from `Prototype/android_apk/gradlew` in the pipeline and local git index to avoid `/usr/bin/env: 'bash\r'` failures on Linux runners.
+  3. **Universal APK Harvesting:** Configured automated recursive filesystem scanning across standard and temporary directories (`find . /tmp`) to collect compiled `.apk` packages regardless of build directory override settings.
+  4. **Multi-Channel Distribution:** Configured both workflow artifact archiving (`actions/upload-artifact@v4`) and GitHub Release publishing (`softprops/action-gh-release@v2` under tag `v2.0.0-apk`) to enable direct 1-tap browser downloads onto Android smartphones.
+
 ---
 
 ## 3. Hardware Pinout & Electrical Quick-Reference

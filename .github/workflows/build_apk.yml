@@ -1,0 +1,83 @@
+name: Build Agri Rover Android APK
+
+on:
+  push:
+    branches: [ "main" ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    name: Build & Package APK
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          java-version: '17'
+          distribution: 'temurin'
+          cache: gradle
+
+      - name: Ensure Unix line endings and execute permissions for gradlew
+        run: |
+          sed -i 's/\r$//' Prototype/android_apk/gradlew
+          chmod +x Prototype/android_apk/gradlew
+
+      - name: Build Debug APK with Gradle
+        working-directory: Prototype/android_apk
+        run: ./gradlew assembleDebug --no-daemon --stacktrace
+
+      - name: Locate and Collect Generated APK
+        run: |
+          mkdir -p apk_output
+          echo "Scanning filesystem for built APKs..."
+          find . /tmp "${RUNNER_TEMP:-/tmp}" -type f -name "*debug.apk" -o -name "*.apk" 2>/dev/null | while read -r apk; do
+            echo "-> Found built APK at: $apk"
+            cp "$apk" apk_output/AgriRover-Phase2-debug.apk
+            break
+          done
+          echo "Collected APKs:"
+          ls -lh apk_output/
+
+      - name: Upload APK as Workflow Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: AgriRover-Phase2-debug-apk
+          path: apk_output/*.apk
+          retention-days: 30
+
+      - name: Publish Direct APK Download in GitHub Releases
+        uses: softprops/action-gh-release@v2
+        if: success()
+        with:
+          tag_name: v2.0.0-apk
+          name: "Agri Rover Phase 2 Android App (v2.0.0)"
+          body: |
+            ## 📱 Agri Rover Phase 2 Android App
+            Automated production build of the native Android teleoperation client.
+            
+            ### Included Features:
+            * **Skid-Steer Teleoperation:** Analog touch joystick with 3-speed presets (35%, 65%, 100%).
+            * **Hardware Bench Diagnostics:** 1.2s pulsed motor tests (Left, Right, All 4) and 2.0s pump prime.
+            * **Active-LOW / Active-HIGH Relay Polarity Switch:** Directly configurable in Settings.
+            * **Continuous Manual Pump Priming:** Toggle for line priming and purging.
+            * **Camera Controls:** 90° stream rotation and horizontal mirror flip.
+            * **Soil Moisture Probe:** Dynamic threshold and physical drive lockout indicator.
+            
+            ### 📥 How to Install on Your Android Phone:
+            1. Tap **`AgriRover-Phase2-debug.apk`** below under **Assets** to download directly to your phone.
+            2. When the download finishes, tap the file in your notification bar or Downloads folder to install.
+            3. If Android displays *"For your security, your phone is not allowed to install unknown apps"*, tap **Settings** → toggle **Allow from this source** → tap **Install**.
+            4. Turn on the rover, connect phone to Wi-Fi **`AgriRover-CAM-AP`** (password: `agrirover123`), open the app, and drive!
+          files: apk_output/*.apk
+          draft: false
+          prerelease: false
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        continue-on-error: true

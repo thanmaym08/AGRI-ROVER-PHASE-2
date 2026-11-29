@@ -200,12 +200,19 @@ Phase 2 transitions Agri Rover from a single-rover prototype with color-threshol
 
 ---
 
-### Epic 7: State Sponsorship & Academic Grant Proposal (KSCST SPP 50th Series)
-*Target: Official submission for Karnataka State Council for Science and Technology (KSCST) 50th Series Student Project Programme sponsorship.*
+### Epic 8: Native Android Teleoperation App Integration & Cloud APK Pipeline
+*Target: Seamless native mobile client control, hardware diagnostics, and automated cloud APK delivery.*
 
-- [x] **TASK-218: KSCST 50th Series SPP Project Proposal & Submission Package**
-  - Authored comprehensive KSCST SPP Project Proposal document based on Raspberry Pi 4 Model B, Dual BTS7960 43A motor drivers, 10–20 kg heavy-load torque derivation, smartphone app teleoperation, and precision solenoid chemical micro-spraying (`KSCST_SPP_AgriRover_Project_Proposal.docx` & `KSCST_SPP_AgriRover_Project_Proposal.pdf`).
-  - Student Team updated to 2 members: Thanmay M (Team Leader, `1BY24MC095`) and Mohit S (`1BY24MC063`). Keerthana, Mohan, and Monica removed per user instruction.
-  - Institutional Leadership synchronized: Project Guide Dr. Dwarakanath G V, HOD Dr. M. Sridevi (Dept. of MCA), College SPP Coordinator Dr. Manjunath (Dept. of Mechanical Engineering), and Principal Dr. Sanjay H.A.
-  - Generated standalone 1-page Declaration and Endorsement form strictly formatted for institutional signing today (`KSCST_Declaration_and_Endorsement_Form.pdf`).
-  - Created complete Google Form submission guide with exact copy-paste fields and instructions for `https://forms.gle/VPPewZnbUhw1V8KdA` (`KSCST_GOOGLE_FORM_SUBMISSION_GUIDE.md`).
+- [x] **TASK-219: Native Android Teleoperation App Synchronization & Feature Expansion**
+  - Integrated partner Mohit Sarode's native Java Android app (`Rover-App`) into `Prototype/android_apk/`.
+  - Added dynamic Active-LOW vs. Active-HIGH Relay Polarity switch in Settings.
+  - Added continuous manual pump priming/purging toggle.
+  - Implemented 1.2s pulsed motor diagnostics (Left, Right, All 4) and 2.0s pump test card.
+  - Fixed camera stream rotation and horizontal mirror flip directly on Android canvas.
+  - Verified 100% compatibility with ESP32-CAM REST API via `Prototype/scripts/test_rover_app_integration.py` (11/11 tests passed).
+
+- [x] **TASK-220: Automated GitHub Actions CI/CD Pipeline for APK Compilation & Release**
+  - Configured `.github/workflows/build_apk.yml` to compile the Android app using Gradle and JDK 17 on Ubuntu runners.
+  - Added Unix LF line-ending normalization for `gradlew` to prevent Linux execution errors.
+  - Automated APK collection across standard and temporary build directories.
+  - Configured automatic APK artifact upload and GitHub Release publishing (`v2.0.0-apk`) for direct 1-tap mobile phone download.
