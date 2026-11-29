@@ -252,17 +252,22 @@ bool last_probe_dry = false;
 int last_moisture_raw = 0;
 int last_moisture_percent = 50;   // Dynamic 0-100% moisture reading
 int moisture_threshold = 35;      // Water trigger threshold (User adjustable via web slider)
+int probe_target_angle = 140;     // User-selected probe deployment angle (updated from slider or /probe?angle=X)
+const int PROBE_STOW_ANGLE = 10;  // Safe raised transport angle
 String probe_telemetry_status = "IDLE - Ready";
 
-void trigger_soil_probe() {
+void trigger_soil_probe(int target_angle = -1) {
   if (current_probe_state == PROBE_IDLE) {
+    if (target_angle >= 0 && target_angle <= 180) {
+      probe_target_angle = constrain(target_angle, 0, 180);
+    }
     stop_motors();
-    drive_lockout = true;          // 1. Lock drive motors immediately
-    set_servo_angle(160);          // 2. Drive probe 50mm downward into ground
+    drive_lockout = true;                   // 1. Lock drive motors immediately
+    set_servo_angle(probe_target_angle);    // 2. Drive probe to user-selected angle
     probe_state_timer = millis();
     current_probe_state = PROBE_EXTENDING;
-    probe_telemetry_status = "PROBING: Lowering into ground...";
-    Serial.println("[PROBE] Sequence started. Drive lockout ACTIVE. Extending probe...");
+    probe_telemetry_status = "PROBING @ " + String(probe_target_angle) + " deg: Lowering...";
+    Serial.printf("[PROBE] Sequence started @ %d deg. Drive lockout ACTIVE. Extending probe...\n", probe_target_angle);
   }
 }
 
@@ -275,11 +280,11 @@ void process_soil_probe_fsm() {
       break;
 
     case PROBE_EXTENDING:
-      // Allow 900ms for MG996R servo to drive the probe carriage down
+      // Allow 900ms for MG996R servo to reach probe_target_angle
       if (now - probe_state_timer >= 900) {
         probe_state_timer = now;
         current_probe_state = PROBE_STABILIZING;
-        probe_telemetry_status = "PROBING: In subsoil. Stabilizing...";
+        probe_telemetry_status = "PROBING @ " + String(probe_target_angle) + " deg: Stabilizing...";
         Serial.println("[PROBE] Probe fully extended. Stabilizing capacitive charge...");
       }
       break;
@@ -308,16 +313,16 @@ void process_soil_probe_fsm() {
       last_probe_dry = (last_moisture_percent < moisture_threshold);
 
       // 4. Retract probe back to transport position immediately
-      set_servo_angle(10); // Retract to stowed position
+      set_servo_angle(PROBE_STOW_ANGLE); // Retract back to stowed position
       probe_state_timer = now;
       current_probe_state = PROBE_RETRACTING;
       if (last_probe_dry) {
-        probe_telemetry_status = "DRY (" + String(last_moisture_percent) + "% < " + String(moisture_threshold) + "%) - Retracting to water!";
+        probe_telemetry_status = "DRY (" + String(last_moisture_percent) + "% < " + String(moisture_threshold) + "%) - Returning to water!";
       } else {
-        probe_telemetry_status = "MOIST (" + String(last_moisture_percent) + "% >= " + String(moisture_threshold) + "%) - Retracting (Optimal)";
+        probe_telemetry_status = "MOIST (" + String(last_moisture_percent) + "% >= " + String(moisture_threshold) + "%) - Returning (Optimal)";
       }
-      Serial.printf("[PROBE] Moisture: %d%% vs Threshold: %d%% -> %s. Retracting probe...\n",
-                    last_moisture_percent, moisture_threshold, (last_probe_dry ? "DRY (WATER)" : "OPTIMAL (PASS)"));
+      Serial.printf("[PROBE] @ %d deg -> Moisture: %d%% vs Threshold: %d%% -> %s. Retracting probe...\n",
+                    probe_target_angle, last_moisture_percent, moisture_threshold, (last_probe_dry ? "DRY (WATER)" : "OPTIMAL (PASS)"));
       break;
     }
 
@@ -331,11 +336,11 @@ void process_soil_probe_fsm() {
           trigger_spray(2500); // 2.5s localized micro-burst
           probe_state_timer = now;
           current_probe_state = PROBE_WATERING;
-          probe_telemetry_status = "DIRECT 12V SPRINKLING (" + String(last_moisture_percent) + "% < " + String(moisture_threshold) + "%)...";
+          probe_telemetry_status = "AUTO PUMP ON (" + String(last_moisture_percent) + "% < " + String(moisture_threshold) + "%)...";
         } else {
           current_probe_state = PROBE_IDLE;
           drive_lockout = false; // Release drive lockout
-          probe_telemetry_status = "OPTIMAL MOISTURE (" + String(last_moisture_percent) + "%) - No water needed";
+          probe_telemetry_status = "OPTIMAL @ " + String(probe_target_angle) + " deg (" + String(last_moisture_percent) + "%) - Returned";
           Serial.printf("[PROBE] Soil moisture optimal (%d%% >= %d%%). Drive lockout RELEASED.\n",
                         last_moisture_percent, moisture_threshold);
         }
@@ -346,7 +351,7 @@ void process_soil_probe_fsm() {
       if (!spray_active) {
         current_probe_state = PROBE_IDLE;
         drive_lockout = false;   // 6. Release drive lockout; rover ready to move
-        probe_telemetry_status = "WATERING COMPLETE - Spot Hydrated";
+        probe_telemetry_status = "COMPLETE (@ " + String(probe_target_angle) + " deg) - Returned & Watered";
         Serial.println("[SPRINKLE] Localized watering complete. Drive lockout RELEASED.");
       }
       break;
@@ -580,6 +585,7 @@ static const char PROGMEM INDEX_HTML[] = R"rawliteral(
             <button style="flex:1; background:#182230; border:1px solid #334; color:#fff; font-size:7px; padding:2px 0; border-radius:3px; cursor:pointer;" onclick="setManualServo(90)">90°</button>
             <button style="flex:1; background:#d35400; border:1px solid #e67e22; color:#fff; font-size:7px; padding:2px 0; border-radius:3px; cursor:pointer;" onclick="setManualServo(140)">Ground 140°</button>
           </div>
+          <button id="btn-probe-at-angle" style="width:100%; margin-top:3px; background:linear-gradient(135deg, #1b4332, #2ecc71); border:1px solid #2ecc71; color:#fff; font-size:7.5px; font-weight:800; padding:3px 0; border-radius:3px; cursor:pointer;" onclick="triggerProbeAtSlider()">🎯 PROBE @ <span id="probe-btn-angle">140</span>° &amp; AUTO-PUMP</button>
         </div>
 
         <div class="pill-group duration-pills">
@@ -1008,13 +1014,27 @@ static const char PROGMEM INDEX_HTML[] = R"rawliteral(
       .catch(e => console.error(e));
   }
 
-  function triggerProbeSequence() {
+  let savedProbeAngle = 140;
+
+  function triggerProbeAtSlider() {
+    const sl = document.getElementById('slider-servo-angle');
+    let ang = sl ? parseInt(sl.value, 10) : savedProbeAngle;
+    savedProbeAngle = ang;
+    const pLbl = document.getElementById('probe-btn-angle');
+    if (pLbl) pLbl.textContent = ang;
+    triggerProbeSequence(ang);
+  }
+
+  function triggerProbeSequence(customAngle) {
+    const ang = (customAngle !== undefined && !isNaN(customAngle)) ? customAngle : savedProbeAngle;
     const btn = document.getElementById('btn-probe-right');
-    if (btn) btn.textContent = "⏳ PROBING...";
-    sprayAlert.textContent = "🌱 PROBE INITIATED - ROVER IMMOBILIZED";
+    const btnAngle = document.getElementById('btn-probe-at-angle');
+    if (btn) btn.textContent = `⏳ PROBING @ ${ang}°...`;
+    if (btnAngle) btnAngle.textContent = `⏳ PROBING @ ${ang}°...`;
+    sprayAlert.textContent = `🌱 PROBE INITIATED @ ${ang}° - ROVER IMMOBILIZED`;
     sprayAlert.style.display = 'block';
 
-    fetch('/probe')
+    fetch(`/probe?angle=${ang}`)
       .then(r => r.json())
       .then(d => {
         pollProbeStatus();
@@ -1022,6 +1042,7 @@ static const char PROGMEM INDEX_HTML[] = R"rawliteral(
       .catch(e => {
         console.error(e);
         if (btn) btn.textContent = "🌱 PROBE & WATER";
+        if (btnAngle) btnAngle.innerHTML = `🎯 PROBE @ <span id="probe-btn-angle">${savedProbeAngle}</span>° &amp; AUTO-PUMP`;
       });
   }
 
@@ -1035,8 +1056,12 @@ static const char PROGMEM INDEX_HTML[] = R"rawliteral(
           if (d.idle) {
             clearInterval(pollTimer);
             const btn = document.getElementById('btn-probe-right');
+            const btnAngle = document.getElementById('btn-probe-at-angle');
             if (btn) btn.textContent = "🌱 PROBE & WATER";
-            setTimeout(() => { sprayAlert.style.display = 'none'; }, 3000);
+            if (btnAngle) btnAngle.innerHTML = `🎯 PROBE @ <span id="probe-btn-angle">${savedProbeAngle}</span>° &amp; AUTO-PUMP`;
+            const lbl = document.getElementById('servo-angle-display');
+            if (lbl && d.servo_angle !== undefined) lbl.textContent = `${d.servo_angle}° (Stow)`;
+            setTimeout(() => { sprayAlert.style.display = 'none'; }, 3500);
           }
         })
         .catch(e => clearInterval(pollTimer));
@@ -1044,9 +1069,13 @@ static const char PROGMEM INDEX_HTML[] = R"rawliteral(
   }
 
   function onServoAngleChange(val) {
+    const num = parseInt(val, 10);
     const lbl = document.getElementById('servo-angle-display');
-    if (lbl) lbl.textContent = val + '°';
-    fetch('/servo?angle=' + val)
+    if (lbl) lbl.textContent = num <= 15 ? `${num}° (Stow)` : (num >= 135 ? `${num}° (Ground)` : `${num}°`);
+    const pLbl = document.getElementById('probe-btn-angle');
+    if (pLbl) pLbl.textContent = num;
+    if (num >= 25) savedProbeAngle = num;
+    fetch('/servo?angle=' + num)
       .then(r => r.json())
       .then(d => {
         sprayAlert.textContent = `🦾 SERVO: ${d.angle}° | SENSOR: ${d.dry ? 'DRY (0)' : 'MOIST (1)'}`;
@@ -1548,6 +1577,11 @@ static esp_err_t drive_handler(httpd_req_t *req) {
   set_motors(left, right);
   last_command_time = millis();  // Refresh watchdog timer
 
+  if (drive_lockout) {
+    httpd_resp_set_type(req, "application/json");
+    return httpd_resp_send(req, "{\"status\":\"locked\",\"reason\":\"soil_probe_active\"}", strlen("{\"status\":\"locked\",\"reason\":\"soil_probe_active\"}"));
+  }
+
   // Serial diagnostics: print motor values every 500ms when motors are active
   static unsigned long last_serial_log = 0;
   if (millis() - last_serial_log > 500 && (left != 0 || right != 0)) {
@@ -1631,8 +1665,8 @@ static esp_err_t servo_handler(httpd_req_t *req) {
   if (httpd_req_get_url_query_str(req, buf, sizeof(buf)) == ESP_OK) {
     char param[16];
     if (httpd_query_key_value(buf, "angle", param, sizeof(param)) == ESP_OK) {
-      if (strcmp(param, "down") == 0) target_angle = 140;
-      else if (strcmp(param, "up") == 0) target_angle = 10;
+      if (strcmp(param, "down") == 0) target_angle = probe_target_angle;
+      else if (strcmp(param, "up") == 0) target_angle = PROBE_STOW_ANGLE;
       else target_angle = atoi(param);
     }
   }
@@ -1640,23 +1674,38 @@ static esp_err_t servo_handler(httpd_req_t *req) {
   if (target_angle >= 0) {
     target_angle = constrain(target_angle, 0, 180);
     set_servo_angle(target_angle);
-    Serial.printf("[SERVO] Manual Angle Set -> %d deg\n", target_angle);
+    if (target_angle >= 25) {
+      probe_target_angle = target_angle;
+    }
+    Serial.printf("[SERVO] Manual Angle Set -> %d deg (Saved Probe Target: %d deg)\n", target_angle, probe_target_angle);
   }
 
   int raw_sensor = digitalRead(PIN_MOISTURE_IN);
-  char res_json[128];
+  char res_json[160];
   snprintf(res_json, sizeof(res_json),
-           "{\"status\":\"ok\",\"angle\":%d,\"sensor_raw\":%d,\"dry\":%s}",
-           current_servo_angle, raw_sensor, (raw_sensor == HIGH ? "true" : "false"));
+           "{\"status\":\"ok\",\"angle\":%d,\"target_angle\":%d,\"sensor_raw\":%d,\"dry\":%s}",
+           current_servo_angle, probe_target_angle, raw_sensor, (raw_sensor == HIGH ? "true" : "false"));
 
   httpd_resp_set_type(req, "application/json");
   return httpd_resp_send(req, res_json, strlen(res_json));
 }
 
 static esp_err_t probe_handler(httpd_req_t *req) {
-  trigger_soil_probe();
+  char buf[64];
+  int requested_angle = -1;
+  if (httpd_req_get_url_query_str(req, buf, sizeof(buf)) == ESP_OK) {
+    char param[16];
+    if (httpd_query_key_value(buf, "angle", param, sizeof(param)) == ESP_OK) {
+      requested_angle = atoi(param);
+    }
+  }
+
+  trigger_soil_probe(requested_angle);
+
+  char res_json[96];
+  snprintf(res_json, sizeof(res_json), "{\"status\":\"probing_started\",\"target_angle\":%d}", probe_target_angle);
   httpd_resp_set_type(req, "application/json");
-  return httpd_resp_send(req, "{\"status\":\"probing_started\"}", strlen("{\"status\":\"probing_started\"}"));
+  return httpd_resp_send(req, res_json, strlen(res_json));
 }
 
 static esp_err_t probe_threshold_handler(httpd_req_t *req) {
@@ -1676,14 +1725,16 @@ static esp_err_t probe_threshold_handler(httpd_req_t *req) {
 }
 
 static esp_err_t probe_status_handler(httpd_req_t *req) {
-  char res_json[220];
+  char res_json[280];
   snprintf(res_json, sizeof(res_json),
-           "{\"state\":%d,\"dry\":%s,\"raw\":%d,\"percent\":%d,\"threshold\":%d,\"status\":\"%s\",\"idle\":%s}",
+           "{\"state\":%d,\"dry\":%s,\"raw\":%d,\"percent\":%d,\"threshold\":%d,\"target_angle\":%d,\"servo_angle\":%d,\"status\":\"%s\",\"idle\":%s}",
            (int)current_probe_state,
            (last_probe_dry ? "true" : "false"),
            last_moisture_raw,
            last_moisture_percent,
            moisture_threshold,
+           probe_target_angle,
+           current_servo_angle,
            probe_telemetry_status.c_str(),
            (current_probe_state == PROBE_IDLE ? "true" : "false"));
   httpd_resp_set_type(req, "application/json");

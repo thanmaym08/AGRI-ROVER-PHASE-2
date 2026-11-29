@@ -27,6 +27,7 @@ class MockAgriRoverFirmware:
         # Actuators
         self.relay_state = False      # GPIO 2 (Direct 12V pump trigger)
         self.servo_angle = 10         # GPIO 4 (10° stowed, 160° extended)
+        self.probe_target_angle = 140
         self.flash_val = 0            # Flash LED duty
         
         # FSM & Interlocks
@@ -57,13 +58,15 @@ class MockAgriRoverFirmware:
     def stop_spray(self):
         self.relay_state = False
 
-    def trigger_probe(self):
+    def trigger_probe(self, target_angle=None):
         if self.probe_state == 0:
+            if target_angle is not None:
+                self.probe_target_angle = max(0, min(180, int(target_angle)))
             self.drive_lockout = True
             self.set_motors(0, 0)
-            self.servo_angle = 160
+            self.servo_angle = self.probe_target_angle
             self.probe_state = 1
-            self.probe_status_text = "PROBING: Lowering into ground..."
+            self.probe_status_text = f"PROBING @ {self.probe_target_angle} deg: Lowering..."
             return True
         return False
 
@@ -144,11 +147,13 @@ class FirmwareHttpHandler(BaseHTTPRequestHandler):
             self.wfile.write(b'OK')
 
         elif parsed.path == '/probe':
-            started = rover.trigger_probe()
+            ang = int(params['angle'][0]) if 'angle' in params else None
+            started = rover.trigger_probe(ang)
             self.send_response(200)
             self.send_header('Content-Type', 'application/json')
             self.end_headers()
-            self.wfile.write(b'{"status":"probing_started"}' if started else b'{"status":"busy"}')
+            body = json.dumps({"status": "probing_started", "target_angle": rover.probe_target_angle}) if started else '{"status":"busy"}'
+            self.wfile.write(body.encode() if isinstance(body, str) else body)
 
         elif parsed.path == '/probe_status':
             # Matches snprintf in AgriRover_ESP32CAM.ino exactly
@@ -158,6 +163,8 @@ class FirmwareHttpHandler(BaseHTTPRequestHandler):
                 "raw": 1 if rover.last_probe_dry else 0,
                 "percent": rover.moisture_percent,
                 "threshold": rover.moisture_threshold,
+                "target_angle": rover.probe_target_angle,
+                "servo_angle": rover.servo_angle,
                 "status": rover.probe_status_text,
                 "idle": (rover.probe_state == 0)
             }
@@ -257,7 +264,7 @@ def run_integration_tests():
     data = json.loads(req.read().decode())
     assert data["status"] == "probing_started"
     assert rover.drive_lockout is True
-    assert rover.servo_angle == 160
+    assert rover.servo_angle == 140
     
     # Verify drive commands are REJECTED during active probe
     req_drive = urllib.request.urlopen(f"{base_url}/drive?left=255&right=255")
@@ -328,6 +335,23 @@ def run_integration_tests():
     assert res_servo['angle'] == 140
     assert rover.servo_angle == 140
     print(f"  -> PASS: Manual servo angle verified ({rover.servo_angle}° - Ground Reach).")
+    passed += 1
+
+    # 13. Probe at Custom Slider Angle -> Return -> Auto Pump Sequence
+    total += 1
+    print("\n[TEST 13] Testing /probe?angle=125 (Custom Slider Probe + Retract + Auto Pump)...")
+    req_custom_probe = urllib.request.urlopen(f"{base_url}/probe?angle=125")
+    assert req_custom_probe.status == 200
+    res_cp = json.loads(req_custom_probe.read().decode())
+    assert res_cp["status"] == "probing_started"
+    assert res_cp["target_angle"] == 125
+    assert rover.servo_angle == 125
+    assert rover.drive_lockout is True
+    rover.step_probe_fsm(simulated_moisture=15) # Dry soil -> retract to 10° -> trigger 12V pump -> release lockout
+    assert rover.servo_angle == 10
+    assert rover.drive_lockout is False
+    assert "WATERING COMPLETE" in rover.probe_status_text
+    print("  -> PASS: Custom angle probe @ 125° checked moisture, returned to 10°, and triggered auto pump!")
     passed += 1
 
     print("\n" + "=" * 75)

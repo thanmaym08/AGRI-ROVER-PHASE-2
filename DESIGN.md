@@ -116,9 +116,10 @@ To guarantee real-time MJPEG video display concurrently with responsive motor dr
 4. **Relay Boot Safety & Polarity Diagnostics:**
    - Firmware initializes GPIO 2 to confirmed OFF ($3.3\text{V}/\text{HIGH}$ for default Active-LOW relay modules) before and after configuring `pinMode(OUTPUT)`, preventing false pump trigger on power switch-on.
    - Dynamic polarity toggling (`/spray?polarity=high|low`) in firmware, native Android app, and web cockpit diagnostics allows instant matching with both Active-HIGH and Active-LOW relay modules without re-flashing.
-5. **Servo Motor Angle Teleoperation & Manual Probe Grounding:**
+5. **Servo Motor Angle Teleoperation & Slider-Calibrated Soil Probing:**
    - Single-wire 50Hz PWM on GPIO 4 with pulse width mapped from $0.5\text{ ms}$ (0°) to $2.5\text{ ms}$ (180°).
-   - Dedicated REST endpoint `/servo?angle=<0-180>` bypasses the automated timed FSM and maintains rigid servo angle indefinitely, enabling operator-directed soil depth penetration and manual sensor ground contact.
+   - Dedicated REST endpoint `/servo?angle=<0-180>` maintains manual angle positioning indefinitely and automatically stores calibration angles $\ge 25^\circ$ into `probe_target_angle`.
+   - Variable-angle probe initiation (`/probe?angle=<0-180>`) locks rover wheels, lowers the probe to the exact slider-calibrated angle, samples moisture after capacitive settling, retracts back to `10°` stow, automatically fires the 12V pump for $2.5\text{ s}$ if dry, and releases drive lockout.
 
 ---
 

@@ -21,6 +21,7 @@ public class RoverConfig {
     public static final String KEY_INVERT_STEER = "cfg_invert_steer";
     public static final String KEY_DEADZONE = "cfg_deadzone";
     public static final String KEY_PROBE_THRESHOLD = "cfg_probe_threshold";
+    public static final String KEY_PROBE_ANGLE = "cfg_probe_angle";
     public static final String KEY_RELAY_POLARITY = "cfg_relay_polarity";
     public static final String KEY_MIRROR_STREAM = "cfg_mirror_stream";
 
@@ -35,6 +36,7 @@ public class RoverConfig {
     public static final boolean DEFAULT_INVERT_STEER = false;
     public static final float DEFAULT_DEADZONE = 0.08f;
     public static final int DEFAULT_PROBE_THRESHOLD = 35;
+    public static final int DEFAULT_PROBE_ANGLE = 140;
     public static final String DEFAULT_RELAY_POLARITY = "low"; // "high" or "low"
     public static final boolean DEFAULT_MIRROR_STREAM = false;
 
@@ -114,6 +116,14 @@ public class RoverConfig {
 
     public void setProbeThreshold(int threshold) {
         prefs.edit().putInt(KEY_PROBE_THRESHOLD, Math.max(10, Math.min(80, threshold))).apply();
+    }
+
+    public int getProbeAngle() {
+        return prefs.getInt(KEY_PROBE_ANGLE, DEFAULT_PROBE_ANGLE);
+    }
+
+    public void setProbeAngle(int angle) {
+        prefs.edit().putInt(KEY_PROBE_ANGLE, Math.max(0, Math.min(180, angle))).apply();
     }
 
     public String getRelayPolarity() {

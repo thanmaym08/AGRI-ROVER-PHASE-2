@@ -41,6 +41,12 @@ public class RoverApiClient {
         @SerializedName("threshold")
         public int threshold;
 
+        @SerializedName("target_angle")
+        public int targetAngle;
+
+        @SerializedName("servo_angle")
+        public int servoAngle;
+
         @SerializedName("status")
         public String status;
 
@@ -165,7 +171,12 @@ public class RoverApiClient {
     }
 
     public void triggerProbe(ApiCallback callback) {
-        String url = config.getControlBaseUrl() + "/probe";
+        triggerProbe(config.getProbeAngle(), callback);
+    }
+
+    public void triggerProbe(int angle, ApiCallback callback) {
+        int clamped = Math.max(0, Math.min(180, angle));
+        String url = config.getControlBaseUrl() + "/probe?angle=" + clamped;
         Request request = new Request.Builder().url(url).build();
 
         httpClient.newCall(request).enqueue(new Callback() {

@@ -99,6 +99,7 @@ All tasks listed below have been completed, verified on physical hardware and/or
 - [x] **TASK-P12: Rover-App Feature Expansion & Live Demo Bench Diagnostics** (Added relay active-high/low polarity selector, continuous pump priming & line draining, camera horizontal mirror flip, and in-app hardware wheel diagnostic routines; verified with 11/11 automated tests in commit `2780d71`)
 - [x] **TASK-P13: Manual MG996R Servo Positioning & Soil Contact Integration** (`/servo?angle=0-180` REST endpoint, GPIO 4 flash timer deconfliction, in-app continuous seekbar slider and quick-touch presets for stow 10°, 90°, and ground 140°, automated integration tests 12/12 passing)
 - [x] **TASK-P14: Default Active-LOW Relay Inversion & Power-Up Pump Surge Elimination** (Configured `relay_active_low = true` in firmware and `DEFAULT_RELAY_POLARITY = "low"` in Android app, enforced confirmed `HIGH` output on boot before `OUTPUT` pinMode, eliminating continuous 12V pump motor running on startup)
+- [x] **TASK-P15: Slider-Calibrated Variable Angle Probing, Retraction & Auto-Pump Integration** (Added `/probe?angle=<0-180>` firmware support, synced `probe_target_angle` across slider & presets, added dynamic `🎯 PROBE @ XX° & AUTO-PUMP` action in Android app and web cockpit; 13/13 integration tests passing)
 
 ---
 

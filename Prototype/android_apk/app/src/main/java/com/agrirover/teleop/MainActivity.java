@@ -104,8 +104,9 @@ public class MainActivity extends AppCompatActivity implements
     private Button btnIntelTriggerProbe;
     private TextView tvServoAngleVal;
     private SeekBar sbServoAngle;
-    private Button btnServoStow, btnServoMid, btnServoGround;
+    private Button btnServoStow, btnServoMid, btnServoGround, btnProbeAtAngle;
     private int currentServoAngle = 10;
+    private int probeButtonAngle = 140;
 
     // Settings Section Views
     private SeekBar sbSettingsProbeThreshold, sbSettingsTurnSens, sbSettingsTrim;
@@ -343,6 +344,7 @@ public class MainActivity extends AppCompatActivity implements
         btnServoStow = findViewById(R.id.btn_servo_stow);
         btnServoMid = findViewById(R.id.btn_servo_mid);
         btnServoGround = findViewById(R.id.btn_servo_ground);
+        btnProbeAtAngle = findViewById(R.id.btn_probe_at_angle);
     }
 
     @SuppressLint("ClickableViewAccessibility")
@@ -437,19 +439,39 @@ public class MainActivity extends AppCompatActivity implements
         bindDpadButton(findViewById(R.id.btn_dpad_right), false, 1f);
 
         // Intelligence Tab Actions
-        btnIntelTriggerProbe.setOnClickListener(v -> triggerSoilProbe());
+        probeButtonAngle = config.getProbeAngle();
+        if (btnIntelTriggerProbe != null) {
+            btnIntelTriggerProbe.setText(String.format(Locale.US, "DEPLOY SUBSOIL PROBE (@ %d°)", probeButtonAngle));
+            btnIntelTriggerProbe.setOnClickListener(v -> triggerSoilProbe());
+        }
 
         if (btnServoStow != null) btnServoStow.setOnClickListener(v -> setServoAngleManual(10));
         if (btnServoMid != null) btnServoMid.setOnClickListener(v -> setServoAngleManual(90));
         if (btnServoGround != null) btnServoGround.setOnClickListener(v -> setServoAngleManual(140));
 
+        if (btnProbeAtAngle != null) {
+            btnProbeAtAngle.setText(String.format(Locale.US, "🎯 PROBE @ %d° & AUTO-PUMP", probeButtonAngle));
+            btnProbeAtAngle.setOnClickListener(v -> {
+                config.setProbeAngle(probeButtonAngle);
+                if (btnIntelTriggerProbe != null) {
+                    btnIntelTriggerProbe.setText(String.format(Locale.US, "DEPLOY SUBSOIL PROBE (@ %d°)", probeButtonAngle));
+                }
+                triggerSoilProbe(probeButtonAngle);
+            });
+        }
+
         if (sbServoAngle != null) {
             sbServoAngle.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
                 @Override
                 public void onProgressChanged(SeekBar seekBar, int progress, boolean fromUser) {
+                    currentServoAngle = progress;
+                    probeButtonAngle = progress;
                     if (tvServoAngleVal != null) {
                         String tag = progress <= 15 ? "Stow" : (progress >= 135 ? "Ground" : "Mid");
                         tvServoAngleVal.setText(String.format(Locale.US, "%d° (%s)", progress, tag));
+                    }
+                    if (btnProbeAtAngle != null) {
+                        btnProbeAtAngle.setText(String.format(Locale.US, "🎯 PROBE @ %d° & AUTO-PUMP", progress));
                     }
                 }
 
@@ -468,11 +490,21 @@ public class MainActivity extends AppCompatActivity implements
 
     private void setServoAngleManual(int angle) {
         currentServoAngle = Math.max(0, Math.min(180, angle));
+        probeButtonAngle = currentServoAngle;
         vibrate(30);
         if (sbServoAngle != null) sbServoAngle.setProgress(currentServoAngle);
         if (tvServoAngleVal != null) {
             String tag = currentServoAngle <= 15 ? "Stow" : (currentServoAngle >= 135 ? "Ground" : "Mid");
             tvServoAngleVal.setText(String.format(Locale.US, "%d° (%s)", currentServoAngle, tag));
+        }
+        if (btnProbeAtAngle != null) {
+            btnProbeAtAngle.setText(String.format(Locale.US, "🎯 PROBE @ %d° & AUTO-PUMP", currentServoAngle));
+        }
+        if (currentServoAngle >= 25) {
+            config.setProbeAngle(currentServoAngle);
+            if (btnIntelTriggerProbe != null) {
+                btnIntelTriggerProbe.setText(String.format(Locale.US, "DEPLOY SUBSOIL PROBE (@ %d°)", currentServoAngle));
+            }
         }
         apiClient.setServoAngle(currentServoAngle, new RoverApiClient.ApiCallback() {
             @Override
@@ -690,15 +722,23 @@ public class MainActivity extends AppCompatActivity implements
     }
 
     private void triggerSoilProbe() {
+        triggerSoilProbe(config.getProbeAngle());
+    }
+
+    private void triggerSoilProbe(int targetAngle) {
         if (isProbing) return;
         isProbing = true;
+        int clamped = Math.max(0, Math.min(180, targetAngle));
         vibrate(50);
         emergencyStopQuiet();
-        tvHudMotionVector.setText("🔒 DRIVE LOCKED | SOIL PROBE ACTIVE");
-        tvProbeMoistureVal.setText("Soil: PROBING 50mm...");
+        tvHudMotionVector.setText(String.format(Locale.US, "🔒 DRIVE LOCKED | PROBE @ %d°", clamped));
+        tvProbeMoistureVal.setText(String.format(Locale.US, "Soil: PROBING @ %d°...", clamped));
         tvProbeMoistureVal.setTextColor(Color.parseColor("#FF6B4E"));
+        if (btnProbeAtAngle != null) {
+            btnProbeAtAngle.setText(String.format(Locale.US, "⏳ PROBING @ %d°...", clamped));
+        }
 
-        apiClient.triggerProbe(new RoverApiClient.ApiCallback() {
+        apiClient.triggerProbe(clamped, new RoverApiClient.ApiCallback() {
             @Override
             public void onSuccess(String responseText) {
                 mainHandler.postDelayed(probePollRunnable, 400);
@@ -732,6 +772,15 @@ public class MainActivity extends AppCompatActivity implements
 
             String condition = status.dry ? "DRY (Hydrated)" : "OPTIMAL";
             String detail = status.status != null ? status.status : condition;
+
+            // Reset Probe button & show returned stow state
+            if (btnProbeAtAngle != null) {
+                btnProbeAtAngle.setText(String.format(Locale.US, "🎯 PROBE @ %d° & AUTO-PUMP", probeButtonAngle));
+            }
+            if (tvServoAngleVal != null) {
+                int stowedAng = status.servoAngle > 0 ? status.servoAngle : 10;
+                tvServoAngleVal.setText(String.format(Locale.US, "%d° (Returned)", stowedAng));
+            }
 
             // Update Cockpit Chip
             tvProbeMoistureVal.setText(String.format(Locale.US, "Soil: %d%% | Limit: %d%% (%s)",
