@@ -35,7 +35,7 @@ public class RoverConfig {
     public static final boolean DEFAULT_INVERT_STEER = false;
     public static final float DEFAULT_DEADZONE = 0.08f;
     public static final int DEFAULT_PROBE_THRESHOLD = 35;
-    public static final String DEFAULT_RELAY_POLARITY = "high"; // "high" or "low"
+    public static final String DEFAULT_RELAY_POLARITY = "low"; // "high" or "low"
     public static final boolean DEFAULT_MIRROR_STREAM = false;
 
     private final SharedPreferences prefs;

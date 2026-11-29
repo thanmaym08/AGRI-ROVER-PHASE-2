@@ -144,8 +144,8 @@ bool drive_lockout = false;  // Rover strictly immobilized during soil probe & s
 
 // ======================== RELAY POLARITY CONFIGURATION ========================
 // Dynamic Active-HIGH / Active-LOW selection (toggleable via UI /spray?polarity=high or low)
-// Default to Active-HIGH (0V/LOW = OFF at boot, 3.3V/HIGH = ON) to prevent pump running on boot.
-bool relay_active_low = false;
+// Default to Active-LOW (3.3V/HIGH = OFF at boot, 0V/LOW = ON) matching 95% of 5V Arduino relay modules.
+bool relay_active_low = true;
 
 inline int get_relay_on() {
   return relay_active_low ? LOW : HIGH;
@@ -834,13 +834,11 @@ static const char PROGMEM INDEX_HTML[] = R"rawliteral(
         steeringTrim = saved.steeringTrim || 0;
         invertSteer = saved.invertSteer || false;
         invertThrot = saved.invertThrot || false;
-        relayIsLow = saved.relayIsLow || false;
+        relayIsLow = (saved && saved.relayIsLow !== undefined) ? saved.relayIsLow : true;
         let rBox = document.getElementById('cfg-relay-low');
         if (rBox) rBox.checked = relayIsLow;
-        if (relayIsLow) {
-          fetch('/spray?polarity=low').catch(() => {});
-          updateRelayDiagLabel(true);
-        }
+        fetch('/spray?polarity=' + (relayIsLow ? 'low' : 'high')).catch(() => {});
+        updateRelayDiagLabel(relayIsLow);
       }
       let savedMode = localStorage.getItem('agrirover_mode');
       if (savedMode) switchControlMode(savedMode);

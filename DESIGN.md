@@ -114,8 +114,11 @@ To guarantee real-time MJPEG video display concurrently with responsive motor dr
 3. **Client-Side Request Lock (`isDriveInFlight`):**
    - Teleoperation fetch requests are throttled with a mutual exclusion latch. A new `/drive` packet is only dispatched after the previous response returns, preventing browser socket pool congestion.
 4. **Relay Boot Safety & Polarity Diagnostics:**
-   - Firmware initializes GPIO 2 to confirmed OFF ($0\text{V}/\text{LOW}$ for Active-HIGH) before and after configuring `pinMode(OUTPUT)`, preventing false pump trigger on power switch-on.
-   - Dynamic polarity toggling (`/spray?polarity=high|low`) in firmware and web cockpit diagnostics allows instant matching with both Active-HIGH and Active-LOW relay modules without re-flashing.
+   - Firmware initializes GPIO 2 to confirmed OFF ($3.3\text{V}/\text{HIGH}$ for default Active-LOW relay modules) before and after configuring `pinMode(OUTPUT)`, preventing false pump trigger on power switch-on.
+   - Dynamic polarity toggling (`/spray?polarity=high|low`) in firmware, native Android app, and web cockpit diagnostics allows instant matching with both Active-HIGH and Active-LOW relay modules without re-flashing.
+5. **Servo Motor Angle Teleoperation & Manual Probe Grounding:**
+   - Single-wire 50Hz PWM on GPIO 4 with pulse width mapped from $0.5\text{ ms}$ (0°) to $2.5\text{ ms}$ (180°).
+   - Dedicated REST endpoint `/servo?angle=<0-180>` bypasses the automated timed FSM and maintains rigid servo angle indefinitely, enabling operator-directed soil depth penetration and manual sensor ground contact.
 
 ---
 
