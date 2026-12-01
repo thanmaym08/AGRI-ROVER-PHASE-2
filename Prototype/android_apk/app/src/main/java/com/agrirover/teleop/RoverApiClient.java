@@ -171,12 +171,20 @@ public class RoverApiClient {
     }
 
     public void triggerProbe(ApiCallback callback) {
-        triggerProbe(config.getProbeAngle(), callback);
+        triggerProbe(config.getProbeAngle(), 0, callback);
     }
 
     public void triggerProbe(int angle, ApiCallback callback) {
+        triggerProbe(angle, 0, callback);
+    }
+
+    public void triggerProbe(int angle, int pumpMs, ApiCallback callback) {
         int clamped = Math.max(0, Math.min(180, angle));
         String url = config.getControlBaseUrl() + "/probe?angle=" + clamped;
+        if (pumpMs >= 500) {
+            int clampedMs = Math.min(5000, pumpMs);
+            url += "&ms=" + clampedMs;
+        }
         Request request = new Request.Builder().url(url).build();
 
         httpClient.newCall(request).enqueue(new Callback() {

@@ -95,16 +95,17 @@ public class MainActivity extends AppCompatActivity implements
     private Button btnSingleFlash, btnSingleProbe, btnSingleCalib, btnSingleEstop;
 
     // Shared & Side Controls
-    private Button btnSideFlash, btnSideProbe, btnSideEstop;
+    private Button btnSideFlash, btnSideProbe, btnSideEstop, btnHudServoPump, btnDpadWater;
     private Button btnModeDualThumbs, btnModeSingleStick, btnModeDpad;
     private SeekBar sbSpeed;
 
     // Intelligence Section Views
     private TextView tvIntelMoistureLarge, tvIntelStatusBadge;
     private Button btnIntelTriggerProbe;
-    private TextView tvServoAngleVal;
-    private SeekBar sbServoAngle;
+    private TextView tvServoAngleVal, tvPumpDurationVal;
+    private SeekBar sbServoAngle, sbPumpDuration;
     private Button btnServoStow, btnServoMid, btnServoGround, btnProbeAtAngle;
+    private Button btnIntelWaterNow, btnIntelPumpToggle;
     private int currentServoAngle = 10;
     private int probeButtonAngle = 140;
 
@@ -206,6 +207,7 @@ public class MainActivity extends AppCompatActivity implements
         switchNavigationTab(TAB_HOME);
         switchControlMode(MODE_SINGLE_STICK);
         applySpeed(currentSpeed);
+        currentSprayMs = Math.max(500, config.getSprayMs());
         applySprayDuration(currentSprayMs);
 
         mainHandler.post(pingRunnable);
@@ -303,6 +305,8 @@ public class MainActivity extends AppCompatActivity implements
         btnSideFlash = findViewById(R.id.btn_side_flash);
         btnSideProbe = findViewById(R.id.btn_side_probe);
         btnSideEstop = findViewById(R.id.btn_side_estop);
+        btnHudServoPump = findViewById(R.id.btn_hud_servo_pump);
+        btnDpadWater = findViewById(R.id.btn_dpad_water);
 
         btnModeDualThumbs = findViewById(R.id.btn_mode_dual_thumbs);
         btnModeSingleStick = findViewById(R.id.btn_mode_single_stick);
@@ -338,13 +342,17 @@ public class MainActivity extends AppCompatActivity implements
         btnBenchTestBoth = findViewById(R.id.btn_bench_test_both);
         btnBenchPrimePump = findViewById(R.id.btn_bench_prime_pump);
 
-        // Manual Servo Angle Views
+        // Manual Servo Angle & Direct Pump Views
         tvServoAngleVal = findViewById(R.id.tv_servo_angle_val);
         sbServoAngle = findViewById(R.id.sb_servo_angle);
         btnServoStow = findViewById(R.id.btn_servo_stow);
         btnServoMid = findViewById(R.id.btn_servo_mid);
         btnServoGround = findViewById(R.id.btn_servo_ground);
         btnProbeAtAngle = findViewById(R.id.btn_probe_at_angle);
+        tvPumpDurationVal = findViewById(R.id.tv_pump_duration_val);
+        sbPumpDuration = findViewById(R.id.sb_pump_duration);
+        btnIntelWaterNow = findViewById(R.id.btn_intel_water_now);
+        btnIntelPumpToggle = findViewById(R.id.btn_intel_pump_toggle);
     }
 
     @SuppressLint("ClickableViewAccessibility")
@@ -425,6 +433,12 @@ public class MainActivity extends AppCompatActivity implements
         btnSideEstop.setOnClickListener(v -> emergencyStop());
         btnSingleEstop.setOnClickListener(v -> emergencyStop());
         tvProbeMoistureVal.setOnClickListener(v -> switchNavigationTab(TAB_INTELLIGENCE));
+        if (btnHudServoPump != null) {
+            btnHudServoPump.setOnClickListener(v -> switchNavigationTab(TAB_INTELLIGENCE));
+        }
+        if (btnDpadWater != null) {
+            btnDpadWater.setOnClickListener(v -> triggerChemicalSpray());
+        }
 
         // Axis Sliders
         AxisSliderView.AxisListener dualAxisListener = val ->
@@ -482,6 +496,26 @@ public class MainActivity extends AppCompatActivity implements
                     setServoAngleManual(seekBar.getProgress());
                 }
             });
+        }
+
+        // Direct 12V Pump Slider & Water Without Scanning Controls (Intelligence Tab)
+        if (sbPumpDuration != null) {
+            sbPumpDuration.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+                @Override
+                public void onProgressChanged(SeekBar seekBar, int progress, boolean fromUser) {
+                    if (fromUser) {
+                        applySprayDuration((progress + 1) * 500);
+                    }
+                }
+                @Override public void onStartTrackingTouch(SeekBar seekBar) {}
+                @Override public void onStopTrackingTouch(SeekBar seekBar) {}
+            });
+        }
+        if (btnIntelWaterNow != null) {
+            btnIntelWaterNow.setOnClickListener(v -> triggerChemicalSpray());
+        }
+        if (btnIntelPumpToggle != null) {
+            btnIntelPumpToggle.setOnClickListener(v -> toggleManualPumpState());
         }
 
         // Settings Tab Listeners
@@ -663,17 +697,36 @@ public class MainActivity extends AppCompatActivity implements
     }
 
     private void applySprayDuration(int ms) {
-        currentSprayMs = ms;
-        String secLabel = String.format(Locale.US, "%.1fs", ms / 1000f);
-        btnDualSpray.setText(String.format(Locale.US, "SPRAY (%s)", secLabel));
-        btnSingleSpray.setText(String.format(Locale.US, "SPRAY BURST (%s)", secLabel));
+        currentSprayMs = Math.max(50, Math.min(5000, ms));
+        config.setSprayMs(currentSprayMs);
+        String secLabel = String.format(Locale.US, "%.1fs", currentSprayMs / 1000f);
+        btnDualSpray.setText(String.format(Locale.US, "WATER (%s)", secLabel));
+        btnSingleSpray.setText(String.format(Locale.US, "💦 WATER (%s) • NO SCAN", secLabel));
+        if (btnDpadWater != null) {
+            btnDpadWater.setText(String.format(Locale.US, "💦 WATER (%s)", secLabel));
+        }
+        if (tvPumpDurationVal != null) {
+            tvPumpDurationVal.setText(secLabel);
+        }
+        if (btnIntelWaterNow != null) {
+            btnIntelWaterNow.setText(String.format(Locale.US, "💦 WATER NOW (%s) • NO SENSOR", secLabel));
+        }
+        if (sbPumpDuration != null) {
+            int progress = Math.max(0, Math.min(9, Math.round((currentSprayMs / 500f) - 1)));
+            if (sbPumpDuration.getProgress() != progress) {
+                sbPumpDuration.setProgress(progress);
+            }
+        }
+        if (etSettingsSprayMs != null) {
+            etSettingsSprayMs.setText(String.valueOf(currentSprayMs));
+        }
 
-        styleSprayPill(btnDualSpray05, ms == 500);
-        styleSprayPill(btnDualSpray10, ms == 1000);
-        styleSprayPill(btnDualSpray20, ms == 2000);
-        styleSprayPill(btnSingleSpray05, ms == 500);
-        styleSprayPill(btnSingleSpray10, ms == 1000);
-        styleSprayPill(btnSingleSpray20, ms == 2000);
+        styleSprayPill(btnDualSpray05, currentSprayMs == 500);
+        styleSprayPill(btnDualSpray10, currentSprayMs == 1000);
+        styleSprayPill(btnDualSpray20, currentSprayMs == 2000);
+        styleSprayPill(btnSingleSpray05, currentSprayMs == 500);
+        styleSprayPill(btnSingleSpray10, currentSprayMs == 1000);
+        styleSprayPill(btnSingleSpray20, currentSprayMs == 2000);
     }
 
     private void styleSprayPill(Button btn, boolean active) {
@@ -686,13 +739,15 @@ public class MainActivity extends AppCompatActivity implements
         isSprayActive = true;
         vibrate(60);
 
+        String msg = String.format(Locale.US, "💦 PUMP WATERING (%dms) • NO SCAN", currentSprayMs);
         tvSprayAlertBanner.setVisibility(View.VISIBLE);
-        tvSprayAlertBanner.setText(String.format(Locale.US, "CHEMICAL SPRAY ACTIVE (%dms)", currentSprayMs));
+        tvSprayAlertBanner.setText(msg);
+        Toast.makeText(this, msg, Toast.LENGTH_SHORT).show();
 
         apiClient.triggerSpray(currentSprayMs, new RoverApiClient.ApiCallback() {
             @Override public void onSuccess(String responseText) {}
             @Override public void onError(String errorMessage) {
-                Toast.makeText(MainActivity.this, "Spray: " + errorMessage, Toast.LENGTH_SHORT).show();
+                Toast.makeText(MainActivity.this, "Pump Error: " + errorMessage, Toast.LENGTH_SHORT).show();
             }
         });
 
@@ -738,7 +793,7 @@ public class MainActivity extends AppCompatActivity implements
             btnProbeAtAngle.setText(String.format(Locale.US, "⏳ PROBING @ %d°...", clamped));
         }
 
-        apiClient.triggerProbe(clamped, new RoverApiClient.ApiCallback() {
+        apiClient.triggerProbe(clamped, currentSprayMs, new RoverApiClient.ApiCallback() {
             @Override
             public void onSuccess(String responseText) {
                 mainHandler.postDelayed(probePollRunnable, 400);
@@ -924,7 +979,10 @@ public class MainActivity extends AppCompatActivity implements
             config.setHost(etSettingsHost.getText().toString());
             try { config.setCtrlPort(Integer.parseInt(etSettingsCtrlPort.getText().toString().trim())); } catch (Exception ignored) {}
             try { config.setStreamPort(Integer.parseInt(etSettingsStreamPort.getText().toString().trim())); } catch (Exception ignored) {}
-            try { config.setSprayMs(Integer.parseInt(etSettingsSprayMs.getText().toString().trim())); } catch (Exception ignored) {}
+            try {
+                config.setSprayMs(Integer.parseInt(etSettingsSprayMs.getText().toString().trim()));
+                applySprayDuration(config.getSprayMs());
+            } catch (Exception ignored) {}
 
             tvHomeIp.setText(config.getHost() + "\nAgriRover-CAM-AP");
             streamer.restart();
@@ -957,24 +1015,39 @@ public class MainActivity extends AppCompatActivity implements
         }
 
         if (btnBenchPrimePump != null) {
-            btnBenchPrimePump.setOnClickListener(v -> {
-                vibrate(50);
-                isPumpPriming = !isPumpPriming;
-                apiClient.setPumpManualState(isPumpPriming, new RoverApiClient.ApiCallback() {
-                    @Override
-                    public void onSuccess(String responseText) {
-                        btnBenchPrimePump.setText(isPumpPriming ? "STOP PUMP PRIME" : "Prime / Drain Pump");
-                        Toast.makeText(MainActivity.this, isPumpPriming ? "💧 Direct 12V Pump Priming ON" : "💧 Direct 12V Pump STOPPED", Toast.LENGTH_SHORT).show();
-                    }
+            btnBenchPrimePump.setOnClickListener(v -> toggleManualPumpState());
+        }
+    }
 
-                    @Override
-                    public void onError(String errorMessage) {
-                        isPumpPriming = false;
-                        btnBenchPrimePump.setText("Prime / Drain Pump");
-                        Toast.makeText(MainActivity.this, "Pump error: " + errorMessage, Toast.LENGTH_SHORT).show();
-                    }
-                });
-            });
+    private void toggleManualPumpState() {
+        vibrate(50);
+        isPumpPriming = !isPumpPriming;
+        apiClient.setPumpManualState(isPumpPriming, new RoverApiClient.ApiCallback() {
+            @Override
+            public void onSuccess(String responseText) {
+                syncManualPumpButtons();
+                Toast.makeText(MainActivity.this,
+                        isPumpPriming ? "💧 Direct 12V Pump ON (No Sensor)" : "💧 Direct 12V Pump STOPPED",
+                        Toast.LENGTH_SHORT).show();
+            }
+
+            @Override
+            public void onError(String errorMessage) {
+                isPumpPriming = false;
+                syncManualPumpButtons();
+                Toast.makeText(MainActivity.this, "Pump error: " + errorMessage, Toast.LENGTH_SHORT).show();
+            }
+        });
+    }
+
+    private void syncManualPumpButtons() {
+        if (btnBenchPrimePump != null) {
+            btnBenchPrimePump.setText(isPumpPriming ? "STOP PUMP PRIME" : "Prime / Drain Pump");
+        }
+        if (btnIntelPumpToggle != null) {
+            btnIntelPumpToggle.setText(isPumpPriming ? "🔴 PUMP RUNNING (TAP TO STOP)" : "⚡ MANUAL PUMP: OFF (CONTINUOUS)");
+            btnIntelPumpToggle.setBackgroundResource(isPumpPriming ? R.drawable.bg_button_coral_gradient : R.drawable.bg_button_tactical);
+            btnIntelPumpToggle.setTextColor(Color.parseColor(isPumpPriming ? "#FFFFFF" : "#23201E"));
         }
     }
 

@@ -29,7 +29,7 @@ public class RoverConfig {
     public static final String DEFAULT_HOST = "192.168.4.1";
     public static final int DEFAULT_CTRL_PORT = 80;
     public static final int DEFAULT_STREAM_PORT = 81;
-    public static final int DEFAULT_SPRAY_MS = 200;
+    public static final int DEFAULT_SPRAY_MS = 1000;
     public static final float DEFAULT_TURN_SENS = 0.75f;
     public static final int DEFAULT_STEERING_TRIM = 0;
     public static final boolean DEFAULT_INVERT_THROTTLE = false;

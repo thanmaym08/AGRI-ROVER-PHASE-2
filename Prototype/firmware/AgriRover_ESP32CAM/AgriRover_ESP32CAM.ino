@@ -254,12 +254,16 @@ int last_moisture_percent = 50;   // Dynamic 0-100% moisture reading
 int moisture_threshold = 35;      // Water trigger threshold (User adjustable via web slider)
 int probe_target_angle = 140;     // User-selected probe deployment angle (updated from slider or /probe?angle=X)
 const int PROBE_STOW_ANGLE = 10;  // Safe raised transport angle
+unsigned long probe_auto_pump_ms = 2500; // Calibrated auto-watering duration (overridable via ?ms=500..5000)
 String probe_telemetry_status = "IDLE - Ready";
 
-void trigger_soil_probe(int target_angle = -1) {
+void trigger_soil_probe(int target_angle = -1, unsigned long pump_ms = 0) {
   if (current_probe_state == PROBE_IDLE) {
     if (target_angle >= 0 && target_angle <= 180) {
       probe_target_angle = constrain(target_angle, 0, 180);
+    }
+    if (pump_ms >= 500) {
+      probe_auto_pump_ms = constrain(pump_ms, 500UL, 5000UL);
     }
     stop_motors();
     drive_lockout = true;                   // 1. Lock drive motors immediately
@@ -267,7 +271,8 @@ void trigger_soil_probe(int target_angle = -1) {
     probe_state_timer = millis();
     current_probe_state = PROBE_EXTENDING;
     probe_telemetry_status = "PROBING @ " + String(probe_target_angle) + " deg: Lowering...";
-    Serial.printf("[PROBE] Sequence started @ %d deg. Drive lockout ACTIVE. Extending probe...\n", probe_target_angle);
+    Serial.printf("[PROBE] Sequence started @ %d deg (AutoPump=%lu ms). Drive lockout ACTIVE.\n",
+                  probe_target_angle, probe_auto_pump_ms);
   }
 }
 
@@ -330,10 +335,10 @@ void process_soil_probe_fsm() {
       // Allow 900ms for servo to return to stowed position
       if (now - probe_state_timer >= 900) {
         if (last_probe_dry) {
-          // 5. DIRECT 12V WATER SPRINKLING: Firing 12V pump for 2500ms directly on probed spot!
-          Serial.printf("[SPRINKLE] Firing DIRECT 12V pump for 2500ms! (Moisture: %d%% < Thresh: %d%%)\n",
-                        last_moisture_percent, moisture_threshold);
-          trigger_spray(2500); // 2.5s localized micro-burst
+          // 5. DIRECT 12V WATER SPRINKLING: Firing 12V pump for calibrated ms directly on probed spot!
+          Serial.printf("[SPRINKLE] Firing DIRECT 12V pump for %lu ms! (Moisture: %d%% < Thresh: %d%%)\n",
+                        probe_auto_pump_ms, last_moisture_percent, moisture_threshold);
+          trigger_spray(probe_auto_pump_ms); // Localized micro-burst
           probe_state_timer = now;
           current_probe_state = PROBE_WATERING;
           probe_telemetry_status = "AUTO PUMP ON (" + String(last_moisture_percent) + "% < " + String(moisture_threshold) + "%)...";
@@ -556,7 +561,25 @@ static const char PROGMEM INDEX_HTML[] = R"rawliteral(
     <!-- RIGHT WING: RIGHT THUMB STEERING + SPRAY & STOP -->
     <aside class="wing wing-right">
       <div class="wing-card">
-        <button class="btn-spray-main" id="btn-spray-right" onclick="triggerSpray()">💦 SPRAY (1.0s)</button>
+        <button class="btn-spray-main" id="btn-spray-right" onclick="triggerSpray()">💦 WATER (1.0s) • NO SCAN</button>
+
+        <!-- Direct Pump Watering Slider (Water Without Sensor) -->
+        <div style="background:#0e141c; border:1px solid #2980b9; border-radius:5px; padding:3px 5px; margin-top:3px;">
+          <div style="display:flex; justify-content:space-between; font-size:8px; font-weight:800; color:#5dade2;">
+            <span>💧 PUMP TIME</span>
+            <span class="pump-dur-display">1.0s</span>
+          </div>
+          <input type="range" class="slider-pump-dur" min="500" max="5000" value="1000" step="500"
+                 style="width:100%; height:12px; accent-color:#3498db; cursor:pointer; margin:1px 0;"
+                 oninput="setSprayDuration(this.value)">
+          <div style="display:flex; gap:2px; margin-top:2px;">
+            <button class="btn-pill btn-dur" style="flex:1; padding:2px 0; font-size:7px;" onclick="setSprayDuration(500)">0.5s</button>
+            <button class="btn-pill btn-dur active" style="flex:1; padding:2px 0; font-size:7px;" onclick="setSprayDuration(1000)">1.0s</button>
+            <button class="btn-pill btn-dur" style="flex:1; padding:2px 0; font-size:7px;" onclick="setSprayDuration(2000)">2.0s</button>
+            <button class="btn-pump-toggle" style="flex:1.4; background:#1f2d3d; border:1px solid #3498db; color:#5dade2; font-size:7px; font-weight:800; padding:2px 0; border-radius:3px; cursor:pointer;" onclick="togglePumpManual()">⚡ PUMP: OFF</button>
+          </div>
+        </div>
+
         <button class="btn-spray-main" id="btn-probe-right" style="background:linear-gradient(135deg, #1b4332, #2d6a4f); border-color:#2ecc71; margin-top:4px;" onclick="triggerProbeSequence()">🌱 PROBE & WATER</button>
         
         <!-- Interactive Soil Moisture Threshold Slider -->
@@ -575,9 +598,9 @@ static const char PROGMEM INDEX_HTML[] = R"rawliteral(
         <div style="background:#0e141c; border:1px solid #e67e22; border-radius:5px; padding:3px 5px; margin-top:3px;">
           <div style="display:flex; justify-content:space-between; font-size:8px; font-weight:800; color:#e67e22;">
             <span>🦾 SERVO ANGLE</span>
-            <span id="servo-angle-display">10° (Stow)</span>
+            <span class="servo-angle-display" id="servo-angle-display">10° (Stow)</span>
           </div>
-          <input type="range" id="slider-servo-angle" min="0" max="180" value="10" step="5"
+          <input type="range" class="slider-servo-sync" id="slider-servo-angle" min="0" max="180" value="10" step="5"
                  style="width:100%; height:12px; accent-color:#e67e22; cursor:pointer; margin:1px 0;"
                  oninput="onServoAngleChange(this.value)">
           <div style="display:flex; gap:2px; margin-top:2px;">
@@ -585,13 +608,7 @@ static const char PROGMEM INDEX_HTML[] = R"rawliteral(
             <button style="flex:1; background:#182230; border:1px solid #334; color:#fff; font-size:7px; padding:2px 0; border-radius:3px; cursor:pointer;" onclick="setManualServo(90)">90°</button>
             <button style="flex:1; background:#d35400; border:1px solid #e67e22; color:#fff; font-size:7px; padding:2px 0; border-radius:3px; cursor:pointer;" onclick="setManualServo(140)">Ground 140°</button>
           </div>
-          <button id="btn-probe-at-angle" style="width:100%; margin-top:3px; background:linear-gradient(135deg, #1b4332, #2ecc71); border:1px solid #2ecc71; color:#fff; font-size:7.5px; font-weight:800; padding:3px 0; border-radius:3px; cursor:pointer;" onclick="triggerProbeAtSlider()">🎯 PROBE @ <span id="probe-btn-angle">140</span>° &amp; AUTO-PUMP</button>
-        </div>
-
-        <div class="pill-group duration-pills">
-          <button class="btn-pill btn-dur" onclick="setSprayDuration(500)">0.5s</button>
-          <button class="btn-pill btn-dur active" onclick="setSprayDuration(1000)">1.0s</button>
-          <button class="btn-pill btn-dur" onclick="setSprayDuration(2000)">2.0s</button>
+          <button id="btn-probe-at-angle" style="width:100%; margin-top:3px; background:linear-gradient(135deg, #1b4332, #2ecc71); border:1px solid #2ecc71; color:#fff; font-size:7.5px; font-weight:800; padding:3px 0; border-radius:3px; cursor:pointer;" onclick="triggerProbeAtSlider()">🎯 PROBE @ <span class="probe-btn-angle" id="probe-btn-angle">140</span>° &amp; AUTO-PUMP</button>
         </div>
       </div>
 
@@ -636,11 +653,24 @@ static const char PROGMEM INDEX_HTML[] = R"rawliteral(
           </div>
         </div>
         <div class="wing-card">
-          <button class="btn-spray-main" id="btn-spray-single" onclick="triggerSpray()">💦 SPRAY BURST (1.0s)</button>
-          <div class="pill-group duration-pills">
-            <button class="btn-pill btn-dur" onclick="setSprayDuration(500)">0.5s</button>
-            <button class="btn-pill btn-dur active" onclick="setSprayDuration(1000)">1.0s</button>
-            <button class="btn-pill btn-dur" onclick="setSprayDuration(2000)">2.0s</button>
+          <button class="btn-spray-main" id="btn-spray-single" onclick="triggerSpray()">💦 WATER (1.0s) • NO SCAN</button>
+          <div style="display:flex; justify-content:space-between; font-size:8px; font-weight:800; color:#5dade2; margin-top:3px;">
+            <span>💧 PUMP TIME</span>
+            <span class="pump-dur-display">1.0s</span>
+          </div>
+          <input type="range" class="slider-pump-dur" min="500" max="5000" value="1000" step="500"
+                 style="width:100%; height:12px; accent-color:#3498db; cursor:pointer;"
+                 oninput="setSprayDuration(this.value)">
+          <div style="display:flex; justify-content:space-between; font-size:8px; font-weight:800; color:#e67e22; margin-top:2px;">
+            <span>🦾 SERVO ANGLE</span>
+            <span class="servo-angle-display">10° (Stow)</span>
+          </div>
+          <input type="range" class="slider-servo-sync" min="0" max="180" value="10" step="5"
+                 style="width:100%; height:12px; accent-color:#e67e22; cursor:pointer;"
+                 oninput="onServoAngleChange(this.value)">
+          <div style="display:flex; gap:3px; margin-top:3px;">
+            <button style="flex:1; background:#1b4332; border:1px solid #2ecc71; color:#fff; font-size:8px; font-weight:800; padding:4px 0; border-radius:4px; cursor:pointer;" onclick="triggerProbeAtSlider()">🎯 PROBE @ <span class="probe-btn-angle">140</span>°</button>
+            <button class="btn-pump-toggle" style="flex:1; background:#1f2d3d; border:1px solid #3498db; color:#5dade2; font-size:8px; font-weight:800; padding:4px 0; border-radius:4px; cursor:pointer;" onclick="togglePumpManual()">⚡ PUMP: OFF</button>
           </div>
         </div>
         <div class="aux-row-single">
@@ -676,6 +706,10 @@ static const char PROGMEM INDEX_HTML[] = R"rawliteral(
       <div class="dpad-group">
         <button class="btn-dpad" id="btn-dpad-left">◄ LEFT</button>
         <button class="btn-dpad" id="btn-dpad-right">RIGHT ►</button>
+      </div>
+      <div style="display:flex; gap:3px;">
+        <button class="btn-spray-main" style="flex:1; font-size:8px; padding:4px 2px;" onclick="triggerSpray()">💦 WATER</button>
+        <button class="btn-spray-main" style="flex:1; font-size:8px; padding:4px 2px; background:#1b4332; border-color:#2ecc71;" onclick="triggerProbeSequence()">🌱 PROBE</button>
       </div>
       <button class="btn-wing-action btn-stop" onclick="emergencyStop()">🛑 STOP</button>
     </aside>
@@ -744,7 +778,7 @@ static const char PROGMEM INDEX_HTML[] = R"rawliteral(
         <button style="flex:1; background:#2980b9; border:1px solid #3498db; color:#fff; padding:6px; border-radius:6px; font-weight:800; cursor:pointer;" onclick="triggerSpray()">💦 Test 1.0s Spray</button>
         <button id="btn-pump-test" style="flex:1; background:#1f2d3d; border:1px solid #34495e; color:#5dade2; padding:6px; border-radius:6px; font-weight:800; cursor:pointer;" onclick="togglePumpManual()">⚡ Manual ON/OFF</button>
       </div>
-      <div id="relay-diag-status" style="font-family:monospace; font-size:9px; color:#2ecc71; text-align:center;">Relay Mode: Active-HIGH (0V=OFF) | GPIO 2</div>
+      <div id="relay-diag-status" style="font-family:monospace; font-size:9px; color:#2ecc71; text-align:center;">Relay Mode: Active-LOW (3.3V=OFF) | GPIO 2</div>
     </div>
 
     <div style="border-top:1px solid #223042; padding-top:8px; display:flex; flex-direction:column; gap:6px;">
@@ -990,7 +1024,7 @@ static const char PROGMEM INDEX_HTML[] = R"rawliteral(
     });
   }
 
-  // Spray Controls
+  // Spray & Direct Water Controls (No Sensor Scan Required)
   function setSprayDuration(ms) {
     sprayDuration = parseInt(ms, 10);
     let tag = (sprayDuration / 1000).toFixed(1) + 's';
@@ -998,10 +1032,12 @@ static const char PROGMEM INDEX_HTML[] = R"rawliteral(
       if (b.textContent.trim() === tag) b.classList.add('active');
       else b.classList.remove('active');
     });
+    document.querySelectorAll('.slider-pump-dur').forEach(s => { s.value = sprayDuration; });
+    document.querySelectorAll('.pump-dur-display').forEach(el => { el.textContent = tag; });
     let btnRight = document.getElementById('btn-spray-right');
     let btnSingle = document.getElementById('btn-spray-single');
-    if (btnRight) btnRight.textContent = `💦 SPRAY (${tag})`;
-    if (btnSingle) btnSingle.textContent = `💦 SPRAY BURST (${tag})`;
+    if (btnRight) btnRight.textContent = `💦 WATER (${tag}) • NO SCAN`;
+    if (btnSingle) btnSingle.textContent = `💦 WATER (${tag}) • NO SCAN`;
   }
 
   function onMoistureThreshChange(val) {
@@ -1020,8 +1056,7 @@ static const char PROGMEM INDEX_HTML[] = R"rawliteral(
     const sl = document.getElementById('slider-servo-angle');
     let ang = sl ? parseInt(sl.value, 10) : savedProbeAngle;
     savedProbeAngle = ang;
-    const pLbl = document.getElementById('probe-btn-angle');
-    if (pLbl) pLbl.textContent = ang;
+    document.querySelectorAll('.probe-btn-angle').forEach(el => { el.textContent = ang; });
     triggerProbeSequence(ang);
   }
 
@@ -1034,7 +1069,7 @@ static const char PROGMEM INDEX_HTML[] = R"rawliteral(
     sprayAlert.textContent = `🌱 PROBE INITIATED @ ${ang}° - ROVER IMMOBILIZED`;
     sprayAlert.style.display = 'block';
 
-    fetch(`/probe?angle=${ang}`)
+    fetch(`/probe?angle=${ang}&ms=${sprayDuration}`)
       .then(r => r.json())
       .then(d => {
         pollProbeStatus();
@@ -1042,7 +1077,7 @@ static const char PROGMEM INDEX_HTML[] = R"rawliteral(
       .catch(e => {
         console.error(e);
         if (btn) btn.textContent = "🌱 PROBE & WATER";
-        if (btnAngle) btnAngle.innerHTML = `🎯 PROBE @ <span id="probe-btn-angle">${savedProbeAngle}</span>° &amp; AUTO-PUMP`;
+        if (btnAngle) btnAngle.innerHTML = `🎯 PROBE @ <span class="probe-btn-angle" id="probe-btn-angle">${savedProbeAngle}</span>° &amp; AUTO-PUMP`;
       });
   }
 
@@ -1058,9 +1093,10 @@ static const char PROGMEM INDEX_HTML[] = R"rawliteral(
             const btn = document.getElementById('btn-probe-right');
             const btnAngle = document.getElementById('btn-probe-at-angle');
             if (btn) btn.textContent = "🌱 PROBE & WATER";
-            if (btnAngle) btnAngle.innerHTML = `🎯 PROBE @ <span id="probe-btn-angle">${savedProbeAngle}</span>° &amp; AUTO-PUMP`;
-            const lbl = document.getElementById('servo-angle-display');
-            if (lbl && d.servo_angle !== undefined) lbl.textContent = `${d.servo_angle}° (Stow)`;
+            if (btnAngle) btnAngle.innerHTML = `🎯 PROBE @ <span class="probe-btn-angle" id="probe-btn-angle">${savedProbeAngle}</span>° &amp; AUTO-PUMP`;
+            if (d.servo_angle !== undefined) {
+              document.querySelectorAll('.servo-angle-display').forEach(el => { el.textContent = `${d.servo_angle}° (Stow)`; });
+            }
             setTimeout(() => { sprayAlert.style.display = 'none'; }, 3500);
           }
         })
@@ -1070,10 +1106,10 @@ static const char PROGMEM INDEX_HTML[] = R"rawliteral(
 
   function onServoAngleChange(val) {
     const num = parseInt(val, 10);
-    const lbl = document.getElementById('servo-angle-display');
-    if (lbl) lbl.textContent = num <= 15 ? `${num}° (Stow)` : (num >= 135 ? `${num}° (Ground)` : `${num}°`);
-    const pLbl = document.getElementById('probe-btn-angle');
-    if (pLbl) pLbl.textContent = num;
+    const labelText = num <= 15 ? `${num}° (Stow)` : (num >= 135 ? `${num}° (Ground)` : `${num}°`);
+    document.querySelectorAll('.servo-angle-display').forEach(el => { el.textContent = labelText; });
+    document.querySelectorAll('.slider-servo-sync').forEach(s => { s.value = num; });
+    document.querySelectorAll('.probe-btn-angle').forEach(el => { el.textContent = num; });
     if (num >= 25) savedProbeAngle = num;
     fetch('/servo?angle=' + num)
       .then(r => r.json())
@@ -1086,14 +1122,13 @@ static const char PROGMEM INDEX_HTML[] = R"rawliteral(
   }
 
   function setManualServo(val) {
-    const sl = document.getElementById('slider-servo-angle');
-    if (sl) sl.value = val;
+    document.querySelectorAll('.slider-servo-sync').forEach(s => { s.value = val; });
     onServoAngleChange(val);
   }
 
   function triggerSpray() {
     let tag = (sprayDuration / 1000).toFixed(1) + 's';
-    sprayAlert.textContent = `💦 SPRAY ACTIVE (${tag})`;
+    sprayAlert.textContent = `💦 DIRECT PUMP WATERING (${tag}) - NO SCAN`;
     sprayAlert.style.display = 'block';
     fetch(`/spray?ms=${sprayDuration}`).catch(() => {});
     setTimeout(() => { sprayAlert.style.display = 'none'; }, sprayDuration);
@@ -1102,13 +1137,18 @@ static const char PROGMEM INDEX_HTML[] = R"rawliteral(
   function togglePumpManual() {
     manualPumpActive = !manualPumpActive;
     let btn = document.getElementById('btn-pump-test');
+    document.querySelectorAll('.btn-pump-toggle').forEach(b => {
+      b.textContent = manualPumpActive ? '🔴 PUMP: ON' : '⚡ PUMP: OFF';
+      b.style.background = manualPumpActive ? '#e74c3c' : '#1f2d3d';
+      b.style.color = manualPumpActive ? '#fff' : '#5dade2';
+    });
     if (manualPumpActive) {
       if (btn) {
         btn.textContent = '🛑 STOP PUMP TEST (RUNNING)';
         btn.style.background = '#e74c3c';
         btn.style.color = '#fff';
       }
-      sprayAlert.textContent = '⚡ MANUAL PUMP: FORCED ON';
+      sprayAlert.textContent = '⚡ MANUAL PUMP: FORCED ON (NO SENSOR)';
       sprayAlert.style.display = 'block';
       fetch('/spray?state=on').catch(() => {});
     } else {
@@ -1693,17 +1733,23 @@ static esp_err_t servo_handler(httpd_req_t *req) {
 static esp_err_t probe_handler(httpd_req_t *req) {
   char buf[64];
   int requested_angle = -1;
+  unsigned long requested_ms = 0;
   if (httpd_req_get_url_query_str(req, buf, sizeof(buf)) == ESP_OK) {
     char param[16];
     if (httpd_query_key_value(buf, "angle", param, sizeof(param)) == ESP_OK) {
       requested_angle = atoi(param);
     }
+    if (httpd_query_key_value(buf, "ms", param, sizeof(param)) == ESP_OK) {
+      requested_ms = atol(param);
+    }
   }
 
-  trigger_soil_probe(requested_angle);
+  trigger_soil_probe(requested_angle, requested_ms);
 
-  char res_json[96];
-  snprintf(res_json, sizeof(res_json), "{\"status\":\"probing_started\",\"target_angle\":%d}", probe_target_angle);
+  char res_json[112];
+  snprintf(res_json, sizeof(res_json),
+           "{\"status\":\"probing_started\",\"target_angle\":%d,\"pump_ms\":%lu}",
+           probe_target_angle, probe_auto_pump_ms);
   httpd_resp_set_type(req, "application/json");
   return httpd_resp_send(req, res_json, strlen(res_json));
 }

@@ -119,7 +119,10 @@ To guarantee real-time MJPEG video display concurrently with responsive motor dr
 5. **Servo Motor Angle Teleoperation & Slider-Calibrated Soil Probing:**
    - Single-wire 50Hz PWM on GPIO 4 with pulse width mapped from $0.5\text{ ms}$ (0°) to $2.5\text{ ms}$ (180°).
    - Dedicated REST endpoint `/servo?angle=<0-180>` maintains manual angle positioning indefinitely and automatically stores calibration angles $\ge 25^\circ$ into `probe_target_angle`.
-   - Variable-angle probe initiation (`/probe?angle=<0-180>`) locks rover wheels, lowers the probe to the exact slider-calibrated angle, samples moisture after capacitive settling, retracts back to `10°` stow, automatically fires the 12V pump for $2.5\text{ s}$ if dry, and releases drive lockout.
+   - Variable-angle probe initiation (`/probe?angle=<0-180>&ms=<500-5000>`) locks rover wheels, lowers the probe to the exact slider-calibrated angle, samples moisture after capacitive settling, retracts back to `10°` stow, automatically fires the 12V pump for the configured duration ($2.5\text{ s}$ default) if dry, and releases drive lockout.
+6. **Direct Pump Control (Water Without Sensor Scan) & Duration Slider:**
+   - Dedicated $0.5\text{ s}–5.0\text{ s}$ pump timer slider across both the native Android app (`Intelligence` tab + synced `Remote` water buttons) and all web cockpit modes (`Dual Thumbs`, `Single Stick`, `D-Pad`).
+   - Direct timed watering (`/spray?ms=<500-5000>`) and continuous manual pump toggle (`/spray?state=on|off`) trigger the 12V relay pump immediately without actuating the servo arm or requiring soil sensor probing.
 
 ---
 

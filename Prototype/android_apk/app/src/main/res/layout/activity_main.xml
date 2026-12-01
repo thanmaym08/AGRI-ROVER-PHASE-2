@@ -493,28 +493,43 @@
             android:orientation="vertical"
             android:visibility="gone">
 
-            <!-- Motion Status Pill -->
+            <!-- Motion Status Pill & Quick Servo/Pump Jump -->
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:gravity="center"
-                android:paddingHorizontal="16dp"
+                android:orientation="horizontal"
+                android:paddingHorizontal="12dp"
                 android:paddingTop="4dp"
                 android:paddingBottom="6dp">
 
                 <TextView
                     android:id="@+id/tv_hud_motion_vector"
-                    android:layout_width="wrap_content"
+                    android:layout_width="0dp"
                     android:layout_height="32dp"
+                    android:layout_weight="1"
                     android:background="@drawable/bg_pill_neutral"
                     android:ellipsize="end"
                     android:fontFamily="sans-serif-medium"
                     android:gravity="center"
                     android:maxLines="1"
-                    android:paddingHorizontal="14dp"
+                    android:paddingHorizontal="12dp"
                     android:text="STOPPED | L:0 R:0"
                     android:textColor="@color/text_body"
                     android:textSize="11sp" />
+
+                <Button
+                    android:id="@+id/btn_hud_servo_pump"
+                    android:layout_width="wrap_content"
+                    android:layout_height="32dp"
+                    android:layout_marginStart="6dp"
+                    android:background="@drawable/bg_button_coral_pill"
+                    android:fontFamily="sans-serif-medium"
+                    android:minWidth="0dp"
+                    android:paddingHorizontal="10dp"
+                    android:text="🦾 SLIDERS"
+                    android:textColor="@color/accent_coral_text"
+                    android:textSize="10sp" />
             </LinearLayout>
 
             <!-- Middle Viewport & Cockpit Controls -->
@@ -926,6 +941,17 @@
                             android:text="RIGHT ►"
                             android:textColor="@color/text_title"
                             android:textSize="12sp" />
+
+                        <Button
+                            android:id="@+id/btn_dpad_water"
+                            android:layout_width="match_parent"
+                            android:layout_height="36dp"
+                            android:layout_marginTop="10dp"
+                            android:background="@drawable/bg_button_coral_gradient"
+                            android:fontFamily="sans-serif-medium"
+                            android:text="💦 WATER (1.0s)"
+                            android:textColor="#FFFFFF"
+                            android:textSize="10sp" />
                     </LinearLayout>
 
                     <!-- Shared Bottom Right: Probe + E-Stop -->
@@ -1432,6 +1458,72 @@
                             android:fontFamily="sans-serif-medium"
                             android:text="🎯 PROBE @ 140° &amp; AUTO-PUMP"
                             android:textColor="#FFFFFF"
+                            android:textSize="11sp" />
+                    </LinearLayout>
+
+                    <!-- Direct 12V Pump Motor Slider & Water Without Scanning Card -->
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="12dp"
+                        android:background="@drawable/bg_card_translucent"
+                        android:orientation="vertical"
+                        android:padding="12dp">
+
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:orientation="horizontal">
+
+                            <TextView
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_weight="1"
+                                android:fontFamily="sans-serif-medium"
+                                android:text="💦 12V Pump Water Timer (No Scan)"
+                                android:textColor="@color/accent_coral"
+                                android:textSize="12sp" />
+
+                            <TextView
+                                android:id="@+id/tv_pump_duration_val"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:fontFamily="sans-serif-medium"
+                                android:text="1.0s"
+                                android:textColor="@color/accent_coral"
+                                android:textSize="12sp" />
+                        </LinearLayout>
+
+                        <SeekBar
+                            android:id="@+id/sb_pump_duration"
+                            android:layout_width="match_parent"
+                            android:layout_height="32dp"
+                            android:layout_marginTop="6dp"
+                            android:max="9"
+                            android:progress="1"
+                            android:progressTint="@color/accent_coral"
+                            android:thumbTint="@color/accent_coral" />
+
+                        <Button
+                            android:id="@+id/btn_intel_water_now"
+                            android:layout_width="match_parent"
+                            android:layout_height="42dp"
+                            android:layout_marginTop="6dp"
+                            android:background="@drawable/bg_button_coral_gradient"
+                            android:fontFamily="sans-serif-medium"
+                            android:text="💦 WATER NOW (1.0s) • NO SENSOR"
+                            android:textColor="#FFFFFF"
+                            android:textSize="11sp" />
+
+                        <Button
+                            android:id="@+id/btn_intel_pump_toggle"
+                            android:layout_width="match_parent"
+                            android:layout_height="38dp"
+                            android:layout_marginTop="8dp"
+                            android:background="@drawable/bg_button_tactical"
+                            android:fontFamily="sans-serif-medium"
+                            android:text="⚡ MANUAL PUMP: OFF (CONTINUOUS)"
+                            android:textColor="@color/text_body"
                             android:textSize="11sp" />
                     </LinearLayout>
                 </LinearLayout>

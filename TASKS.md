@@ -100,6 +100,7 @@ All tasks listed below have been completed, verified on physical hardware and/or
 - [x] **TASK-P13: Manual MG996R Servo Positioning & Soil Contact Integration** (`/servo?angle=0-180` REST endpoint, GPIO 4 flash timer deconfliction, in-app continuous seekbar slider and quick-touch presets for stow 10°, 90°, and ground 140°, automated integration tests 12/12 passing)
 - [x] **TASK-P14: Default Active-LOW Relay Inversion & Power-Up Pump Surge Elimination** (Configured `relay_active_low = true` in firmware and `DEFAULT_RELAY_POLARITY = "low"` in Android app, enforced confirmed `HIGH` output on boot before `OUTPUT` pinMode, eliminating continuous 12V pump motor running on startup)
 - [x] **TASK-P15: Slider-Calibrated Variable Angle Probing, Retraction & Auto-Pump Integration** (Added `/probe?angle=<0-180>` firmware support, synced `probe_target_angle` across slider & presets, added dynamic `🎯 PROBE @ XX° & AUTO-PUMP` action in Android app and web cockpit; 13/13 integration tests passing)
+- [x] **TASK-P16: Pump Duration Slider, Direct Water Without Sensor Scan & Quick Slider Access** (Added `0.5s–5.0s` pump timer slider, `WATER NOW (NO SENSOR)` and continuous ON/OFF pump toggle across Android Intelligence tab, Remote D-Pad mode, Single Stick & Dual Thumbs Web UI; synced `/probe?angle=...&ms=...` auto-pump duration; 14/14 integration tests passing)
 
 ---
 
