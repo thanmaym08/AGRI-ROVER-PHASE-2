@@ -144,8 +144,8 @@ bool drive_lockout = false;  // Rover strictly immobilized during soil probe & s
 
 // ======================== RELAY POLARITY CONFIGURATION ========================
 // Dynamic Active-HIGH / Active-LOW selection (toggleable via UI /spray?polarity=high or low)
-// Default to Active-LOW (3.3V/HIGH = OFF at boot, 0V/LOW = ON) matching 95% of 5V Arduino relay modules.
-bool relay_active_low = true;
+// Default to Active-HIGH (0V/LOW = OFF at boot, 3.3V/HIGH = ON) verified on physical relay module.
+bool relay_active_low = false;
 
 inline int get_relay_on() {
   return relay_active_low ? LOW : HIGH;
@@ -778,7 +778,7 @@ static const char PROGMEM INDEX_HTML[] = R"rawliteral(
         <button style="flex:1; background:#2980b9; border:1px solid #3498db; color:#fff; padding:6px; border-radius:6px; font-weight:800; cursor:pointer;" onclick="triggerSpray()">💦 Test 1.0s Spray</button>
         <button id="btn-pump-test" style="flex:1; background:#1f2d3d; border:1px solid #34495e; color:#5dade2; padding:6px; border-radius:6px; font-weight:800; cursor:pointer;" onclick="togglePumpManual()">⚡ Manual ON/OFF</button>
       </div>
-      <div id="relay-diag-status" style="font-family:monospace; font-size:9px; color:#2ecc71; text-align:center;">Relay Mode: Active-LOW (3.3V=OFF) | GPIO 2</div>
+      <div id="relay-diag-status" style="font-family:monospace; font-size:9px; color:#2ecc71; text-align:center;">Relay Mode: Active-HIGH (0V=OFF) | GPIO 2</div>
     </div>
 
     <div style="border-top:1px solid #223042; padding-top:8px; display:flex; flex-direction:column; gap:6px;">
@@ -874,7 +874,7 @@ static const char PROGMEM INDEX_HTML[] = R"rawliteral(
         steeringTrim = saved.steeringTrim || 0;
         invertSteer = saved.invertSteer || false;
         invertThrot = saved.invertThrot || false;
-        relayIsLow = (saved && saved.relayIsLow !== undefined) ? saved.relayIsLow : true;
+        relayIsLow = (saved && saved.relayIsLow !== undefined) ? saved.relayIsLow : false;
         let rBox = document.getElementById('cfg-relay-low');
         if (rBox) rBox.checked = relayIsLow;
         fetch('/spray?polarity=' + (relayIsLow ? 'low' : 'high')).catch(() => {});
