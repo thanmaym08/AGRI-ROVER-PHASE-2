@@ -146,6 +146,7 @@ bool drive_lockout = false;  // Rover strictly immobilized during soil probe & s
 // Dynamic Active-HIGH / Active-LOW selection (toggleable via UI /spray?polarity=high or low)
 // Default to Active-HIGH (0V/LOW = OFF at boot, 3.3V/HIGH = ON) verified on physical relay module.
 bool relay_active_low = false;
+bool relay_floating_off = true; // Use High-Z INPUT floating for OFF (fixes dual-trigger relays that turn ON at both 0V and 3.3V)
 
 inline int get_relay_on() {
   return relay_active_low ? LOW : HIGH;
@@ -153,6 +154,18 @@ inline int get_relay_on() {
 
 inline int get_relay_off() {
   return relay_active_low ? HIGH : LOW;
+}
+
+inline void set_relay_state(bool on) {
+  if (on) {
+    pinMode(PIN_RELAY, OUTPUT);
+    digitalWrite(PIN_RELAY, get_relay_on());
+  } else if (relay_floating_off) {
+    pinMode(PIN_RELAY, INPUT); // High-Z Floating (0 mA, identical to unplugged wire -> OFF)
+  } else {
+    pinMode(PIN_RELAY, OUTPUT);
+    digitalWrite(PIN_RELAY, get_relay_off());
+  }
 }
 
 httpd_handle_t stream_httpd = NULL;
@@ -207,7 +220,7 @@ void stop_motors() {
 
 // ======================== SPRAY ACTUATION LOGIC ========================
 void trigger_spray(unsigned long duration_ms) {
-  digitalWrite(PIN_RELAY, get_relay_on());
+  set_relay_state(true);
   spray_start_time = millis();
   spray_duration_ms = duration_ms;
   spray_active = true;
@@ -217,10 +230,10 @@ void trigger_spray(unsigned long duration_ms) {
 
 void process_spray_watchdog() {
   if (spray_active && (millis() - spray_start_time >= spray_duration_ms)) {
-    digitalWrite(PIN_RELAY, get_relay_off());
+    set_relay_state(false);
     spray_active = false;
     Serial.printf("[DIRECT 12V PUMP] Spray burst ended. (PIN %d -> %s)\n",
-                  PIN_RELAY, (get_relay_off() == LOW ? "LOW" : "HIGH"));
+                  PIN_RELAY, (relay_floating_off ? "HIGH-Z" : (get_relay_off() == LOW ? "LOW" : "HIGH")));
   }
 }
 
@@ -1648,16 +1661,16 @@ static esp_err_t spray_handler(httpd_req_t *req) {
         relay_active_low = false;
         Serial.println("[PUMP] Polarity changed -> ACTIVE-HIGH (3.3V = ON)");
       }
-      digitalWrite(PIN_RELAY, get_relay_off());
+      set_relay_state(false);
       spray_active = false;
     } else if (httpd_query_key_value(buf, "state", param, sizeof(param)) == ESP_OK) {
       // Manual bench test override
       if (strcmp(param, "on") == 0 || strcmp(param, "1") == 0) {
-        digitalWrite(PIN_RELAY, get_relay_on());
+        set_relay_state(true);
         spray_active = false;
         Serial.println("[PUMP] Manual Override -> ON");
       } else {
-        digitalWrite(PIN_RELAY, get_relay_off());
+        set_relay_state(false);
         spray_active = false;
         Serial.println("[PUMP] Manual Override -> OFF");
       }
@@ -1846,9 +1859,7 @@ void setup() {
   Serial.println("\n[BOOT] Agri Rover ESP32-CAM Prototype Initializing...");
 
   // Setup Relay Pin (Ensure relay starts in confirmed OFF state)
-  digitalWrite(PIN_RELAY, get_relay_off());
-  pinMode(PIN_RELAY, OUTPUT);
-  digitalWrite(PIN_RELAY, get_relay_off());
+  set_relay_state(false);
 
   // 1. Camera Configuration & Init FIRST
   // CRITICAL: esp_camera_init() configures the 20MHz XCLK clock and resets the LEDC hardware driver.
